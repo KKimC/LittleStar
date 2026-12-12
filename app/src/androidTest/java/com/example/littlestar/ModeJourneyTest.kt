@@ -43,6 +43,72 @@ class ModeJourneyTest {
         return pixels.count { it == android.graphics.Color.RED }
     }
 
+    @Test fun compareAndRestoreSheetPhotoInBothModes() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("modeJourney") == "true")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        check(!app.syncAuth.isSignedIn())
+        fun image(color: Int) = ByteArrayOutputStream().use { stream ->
+            val picture = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888)
+            picture.eraseColor(color)
+            picture.compress(Bitmap.CompressFormat.PNG, 100, stream)
+            stream.toByteArray()
+        }
+        val before = image(android.graphics.Color.RED)
+        val after = image(android.graphics.Color.BLUE)
+        val title = "History-" + System.currentTimeMillis()
+        val db = com.example.littlestar.data.local.PianoFlowDatabase.getInstance(ui.activity)
+        val (dir, song) = runBlocking {
+            app.settingsRepository.setAppMode(AppMode.PHONE)
+            val dir = app.getSheetsUseCase.addDirectory(title)
+            app.getSheetsUseCase.selectDirectory(dir)
+            val id = app.saveScannedSheetUseCase(title, null, dir, listOf(before))
+            dir to id
+        }
+        try {
+            for ((i, mode) in listOf(AppMode.PHONE, AppMode.TABLET).withIndex()) {
+                runBlocking {
+                    app.settingsRepository.setAppMode(mode)
+                    val page = db.sheetPageDao().getForSheetOnce(song).single()
+                    check(app.replaceSheetPagesUseCase.replaceOne(
+                        com.example.littlestar.domain.model.SheetPage(page.id, song, 1, page.filePath), after))
+                }
+                if (i == 0) find(hasText("최근 등록 · $title  (1쪽)")).performScrollTo().performClick()
+                else find(hasText(title) and hasText("1쪽") and hasClickAction()).performScrollTo().performClick()
+                tap("이전 악보 ${i * 2 + 1}개")
+                ui.waitUntil(10000) { ui.onAllNodesWithText("비교").fetchSemanticsNodes().isNotEmpty() }
+                ui.onAllNodesWithText("비교").onFirst().performScrollTo().performClick()
+                try {
+                    ui.waitUntil(8000) { ui.onAllNodesWithContentDescription("악보 미리보기", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+                } catch (error: Throwable) {
+                    val text = ui.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+                    throw AssertionError("비교 화면 검사 실패 " + text.indices.joinToString { ui.onAllNodes(isRoot(), useUnmergedTree = true)[it].printToString() }.takeLast(3900), error)
+                }
+                find(hasText("이 버전 복원") and hasAnyAncestor(isDialog())).performClick()
+                find(hasText("복원") and hasAnyAncestor(isDialog())).performClick()
+                find(hasText("사진과 필기를 복원했어요.")).assertExists()
+                runBlocking {
+                    val restored = db.sheetPageDao().getForSheetOnce(song).single()
+                    check(app.sheetFileStorage.toFile(restored.filePath).readBytes().contentEquals(before))
+                }
+                icon("뒤로가기")
+            }
+            icon("설정")
+            tap("전송 대기")
+            find(hasText("Google 로그인 후 기기에 저장한 변경을 보낼 수 있어요.")).assertExists()
+            tap("악보 이력")
+            find(hasText("동기화 관리")).assertExists()
+        } finally {
+            runBlocking {
+                app.deleteDirectoryUseCase(dir)
+                for (row in db.syncDao().rows("pageVersions").filter { it.song == song }) {
+                    app.sheetFileStorage.toFile("versions/${row.id}.zip").delete()
+                    db.syncDao().drop(row.kind, row.id)
+                }
+                db.syncDao().drop("pending", song.toString())
+            }
+        }
+    }
+
     @Test fun phoneToTabletAndBack() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("modeJourney") == "true")
         val container = (ui.activity.application as PianoFlowApplication).container

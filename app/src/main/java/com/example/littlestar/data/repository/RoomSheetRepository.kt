@@ -16,6 +16,7 @@ class RoomSheetRepository(
     private val sheetDirectoryDao: SheetDirectoryDao,
     private val sheetMusicDao: SheetMusicDao,
     private val sheetPageDao: SheetPageDao,
+    private val changed: suspend (Long, String) -> Unit = { _, _ -> },
 ) : SheetRepository {
 
     override fun observeDirectories(): Flow<List<SheetDirectory>> =
@@ -42,15 +43,17 @@ class RoomSheetRepository(
     override suspend fun insertDirectory(name: String): Long {
         val nextOrder = (sheetDirectoryDao.maxSortOrder() ?: 0) + 1
         val entity = SheetDirectoryEntity(name = name, sortOrder = nextOrder)
-        return sheetDirectoryDao.insert(entity)
+        return sheetDirectoryDao.insert(entity).also { changed(0, "새 교재") }
     }
 
     override suspend fun renameDirectory(id: Long, name: String) {
         sheetDirectoryDao.rename(id, name)
+        changed(0, "교재 이름")
     }
 
     override suspend fun deleteDirectory(id: Long) {
         sheetDirectoryDao.deleteById(id)
+        changed(0, "교재 삭제")
     }
 
     override suspend fun getSheets(directoryId: Long): List<SheetMusic> =
@@ -58,6 +61,7 @@ class RoomSheetRepository(
 
     override suspend fun moveSheet(sheetId: Long, directoryId: Long) {
         sheetMusicDao.moveToDirectory(sheetId, directoryId)
+        changed(sheetId, "악보 이동")
     }
 
     override suspend fun insertSheet(sheet: SheetMusic): Long =
@@ -65,6 +69,7 @@ class RoomSheetRepository(
 
     override suspend fun updateLessonNote(sheetId: Long, note: String?) {
         sheetMusicDao.updateLessonNote(sheetId, note, System.currentTimeMillis())
+        changed(sheetId, "레슨 메모")
     }
 
     override suspend fun replacePages(sheetId: Long, pages: List<SheetPage>) {
@@ -83,5 +88,6 @@ class RoomSheetRepository(
 
     override suspend fun deleteSheet(sheetId: Long) {
         sheetMusicDao.deleteById(sheetId)
+        changed(sheetId, "악보 삭제")
     }
 }

@@ -119,6 +119,9 @@ fun PhoneSongScreen(
             viewModel.startPractice()
         }
     }
+    androidx.compose.runtime.LaunchedEffect(sheetId, practiceTimer.isRunning) {
+        if (practiceTimer.isRunning) container.rememberPage(sheetId, container.settingsRepository.lastPage(sheetId))
+    }
     val nav = com.example.littlestar.feature.study.LocalStudyNav.current
 
     var memo by rememberSaveable(sheetId) { mutableStateOf("") }

@@ -7,6 +7,15 @@ class SyncPreferences(context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    val deviceId: String = prefs.getString("device_id", null) ?: newKey().also {
+        prefs.edit().putString("device_id", it).apply()
+    }
+
+    @Volatile var pendingRequest: String = ""
+    var retention: Int
+        get() = prefs.getInt("retention", 90)
+        set(days) = prefs.edit().putInt("retention", days).apply()
+
     var autoSyncEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_SYNC, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_SYNC, value).apply()

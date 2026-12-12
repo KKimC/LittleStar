@@ -101,7 +101,7 @@ class CloudLibrary internal constructor(
         return count
     }
 
-    internal suspend fun publish(uid: String, only: Long?): Int {
+    internal suspend fun publish(uid: String, only: Long?, removalsOnly: Boolean = false): Int {
         var count = 0
         for (kind in listOf("practicePosition", "conflicts", "pageVersions", "backups")) {
             for (row in dao.rows(kind)) {
@@ -109,6 +109,7 @@ class CloudLibrary internal constructor(
                 val remote = dao.linkForLocal(SyncTable.SHEET.tableName, row.song)?.remoteId
                 val info = row.json()
                 val remove = info.optBoolean("removed")
+                if (removalsOnly && !remove) continue
                 if (row.song != 0L && remote == null && !remove) {
                     if (db.sheetMusicDao().getById(row.song) == null && kind != "pageVersions") dao.drop(kind, row.id)
                     if (kind != "pageVersions") continue
@@ -173,7 +174,7 @@ class CloudLibrary internal constructor(
                 dao.save(row.copy(payload = row.json().put("removed", true).toString(), dirty = true))
             }
         }
-        if (publish(uid, null) > 0) announce(true)
+        if (publish(uid, null, removalsOnly = true) > 0) announce(true)
     }
 
     suspend fun backup(manager: BackupManager) = exclusive {

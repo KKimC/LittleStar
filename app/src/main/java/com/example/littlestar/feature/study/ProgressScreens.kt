@@ -150,7 +150,6 @@ fun RecordingsScreen(state: StudyState) {
                             app.appScope.launch {
                                 if (rec.isRepresentative) app.recordingRepository.clearRepresentativeRecording(rec.sheetMusicId)
                                 else app.recordingRepository.setRepresentativeRecording(rec.sheetMusicId, rec.id)
-                                app.syncSoonIfEnabled()
                             }
                         }) { Text(if (rec.isRepresentative) "★ 대표" else "☆ 대표 지정") }
                     }

@@ -61,7 +61,7 @@ fun InkOverlay(
         val snapshot = finishedStrokes.toList()
         saveScope.launch(start = CoroutineStart.UNDISPATCHED) {
             inkStorage.saveStrokes(sheetId, pageOrder, snapshot)
-            app.syncSoonIfEnabled()
+            app.markChanged(sheetId, "${pageOrder}쪽 필기")
         }
     }
 

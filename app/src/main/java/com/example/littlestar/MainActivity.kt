@@ -16,7 +16,12 @@ import com.example.littlestar.di.LocalAppContainer
 class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
-        (application as PianoFlowApplication).container.syncSoonIfEnabled()
+        (application as PianoFlowApplication).container.live.start()
+    }
+
+    override fun onStop() {
+        (application as PianoFlowApplication).container.live.stop()
+        super.onStop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

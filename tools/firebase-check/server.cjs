@@ -150,7 +150,7 @@ async function readFixture(path, link) {
   const url = new URL(link)
   const prefix = '/v0/b/' + encodeURIComponent(settings.storageBucket) + '/o/'
   const [, folder, name] =
-    /^users\/test\/v3\/(pages|recordings|ink)\/([a-f0-9-]+\.(?:img|dat|m4a))$/.exec(path) || []
+    /^users\/test\/v3\/(pages|recordings|ink|pageVersions)\/([a-f0-9-]+\.(?:img|dat|m4a|zip))$/.exec(path) || []
   const object = decodeURIComponent(url.pathname.slice(prefix.length))
   const uid = object.split('/')[1]
   if (

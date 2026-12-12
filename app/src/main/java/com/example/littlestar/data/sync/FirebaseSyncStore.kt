@@ -49,7 +49,7 @@ class FirebaseSyncStore(
         val uid = currentUid() ?: return {}
         val seen = mutableMapOf<String, String>()
         val listener = firestore().collection(USERS).document(uid).collection("devices_$SYNC_VERSION")
-            .addSnapshotListener { data, error ->
+            .addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE) { data, error ->
                 if (error != null) failed()
                 if (data != null && currentUid() == uid && !data.metadata.isFromCache) {
                     var changed = false

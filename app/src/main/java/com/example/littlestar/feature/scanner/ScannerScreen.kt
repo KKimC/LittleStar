@@ -134,7 +134,7 @@ fun ScannerScreen(
 
     LaunchedEffect(uiState.savedSheetId) {
         uiState.savedSheetId?.let {
-            container.syncSoonIfEnabled()
+            container.markChanged(it, "악보 사진")
             viewModel.consumeSaved()
             onSaved(it)
         }

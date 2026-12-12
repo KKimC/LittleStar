@@ -59,6 +59,7 @@ fun TodayPlan() {
             if (state.goalReached) add("목표 달성")
         }
         Caption(summary.joinToString("  ·  "))
+        com.example.littlestar.feature.sync.HomeCloud(state)
         if (goal.type == GoalType.TIME || goal.type == GoalType.BOTH) {
             LinearProgressIndicator(
                 progress = { (state.practicedToday.seconds() / (60f * goal.minutes)).coerceIn(0f, 1f) },
@@ -121,6 +122,7 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}) {
             plan.bpm?.let { "최근 $it BPM" }, plan.targetBpm?.let { "목표 $it BPM" },
             if (plan.memorized) "암보 완료" else null).joinToString(" · ")
         Caption(detail)
+        com.example.littlestar.feature.sync.SongCloud(sheetId)
         if (plan.feedback.isNotBlank()) Text("피드백  ${plan.feedback}")
         if (plan.assignment.isNotBlank()) Text("숙제  ${plan.assignment}")
         Row(Modifier.horizontalScroll(rememberScrollState())) {

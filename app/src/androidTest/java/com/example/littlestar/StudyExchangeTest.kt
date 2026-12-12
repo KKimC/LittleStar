@@ -45,7 +45,13 @@ class StudyExchangeTest {
         val key = requireNotNull(args.getString("studyPair")).also { require(it.matches(Regex("[a-z0-9]+"))) }
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(app.cacheDir, "exchange-$key")
-        val ctx = object : ContextWrapper(app) { override fun getFilesDir() = root }
+        // ZIP에도 앱 보관함 대신 이번 실행 전용 Room DB와 합성 파일만 넣는다.
+        val ctx = object : ContextWrapper(app) {
+            override fun getFilesDir() = root
+            override fun getCacheDir() = File(root, "cache").apply { mkdirs() }
+            override fun getDatabasePath(name: String) = app.getDatabasePath("study-test-$key.db")
+            override fun getExternalFilesDir(type: String?) = root
+        }
         val db = Room.databaseBuilder(app, PianoFlowDatabase::class.java, "study-test-$key.db").build()
         val bridge = args.getString("studyTransport") == "browser"
         val project = "demo-littlestar"
@@ -62,7 +68,11 @@ class StudyExchangeTest {
         val study = StudyRepository(db, sheets, RoomPracticeRepository(db.practiceSessionDao()), PracticeGoal()) {}
         val recordings = RecordingFileStorage(ctx)
         val store = if (bridge) BrowserTestStore(key) else FirebaseSyncStore(app, requireNotNull(local))
-        val sync = SyncEngine(db, files, recordings, store)
+        val device = if (step == 1 || step == 3) "phone" else "tablet"
+        val deviceId = java.util.UUID.nameUUIDFromBytes((key + device).toByteArray()).toString()
+        val sync = SyncEngine(db, files, recordings, store, DeviceProfile(deviceId, device))
+        val cloud = sync.cloud
+        val backup = BackupManager(ctx, source = db)
         // 음성 대신 합성한 1초짜리 무음 WAV를 전송해 녹음 메타데이터와 원본 바이트를 검증한다.
         val sample = java.nio.ByteBuffer.allocate(8044).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
             put("RIFF".toByteArray()).putInt(8036).put("WAVEfmt ".toByteArray()).putInt(16)
@@ -93,7 +103,7 @@ class StudyExchangeTest {
                 val song = requireNotNull(db.sheetMusicDao().getByNumber(3))
                 val id = song.id
                 val ink = files.toFile("sheets/sheet-$id/page-002-ink.dat")
-                val replace = ReplaceSheetPagesUseCase(sheets, files)
+                val replace = ReplaceSheetPagesUseCase(sheets, files, cloud.history)
                 if (step == 1) {
                     replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
                     study.change(id) { it.copy(bpm = 75, targetBpm = 110, hand = "왼손", repetitions = 5) }
@@ -105,7 +115,9 @@ class StudyExchangeTest {
                         .add(InputToolType.STYLUS, 80f, 35f, 35L)
                     InkStorage(ctx).saveStrokes(id, 2, listOf(InkMark(Stroke(pen, samples), 0f, 0f, 200f, 300f)))
                 }
+                if (step == 1) cloud.position(id, 1)
                 if (step == 3) {
+                    study.change(id) { it.copy(assignment = "5~9마디", section = "A") }
                     val before = sheets.observePages(id).first()
                     check(replace.replaceOne(before[1], image(Color.GREEN)))
                     check(!replace.replaceOne(before[1], image(Color.WHITE)))
@@ -115,6 +127,10 @@ class StudyExchangeTest {
                 val result = sync.sync(full = step == 3)
                 check(result.success) { result.error.orEmpty() }
                 val state = study.state.first()
+                check(db.syncDao().rows("pending").isEmpty())
+                check(db.syncDao().rows("devices").size == if (step == 1) 1 else 2)
+                val resume = db.syncDao().rows("practicePosition").single()
+                check(resume.song == id && org.json.JSONObject(resume.payload).getInt("index") == if (step!! <= 2) 1 else 2)
                 check(state.goal.minutes == 45 && state.goal.type == GoalType.BOTH)
                 check(state.current.single().plan.stage == Stage.CHECK)
                 check(state.lessons.single().items.single().assignment == "3~8마디")
@@ -125,6 +141,16 @@ class StudyExchangeTest {
                     check(data.contentEquals(image(color))) { "page ${i+1} step $step" }
                 }
                 if (step == 2) {
+                    if (store is FirebaseSyncStore) {
+                        val signal = kotlinx.coroutines.CompletableDeferred<Boolean>()
+                        val stop = store.listen(deviceId, { signal.complete(true) }, { signal.complete(false) })
+                        try {
+                            check(kotlinx.coroutines.withTimeout(12_000) { signal.await() })
+                        } finally { stop() }
+                    }
+                    check(db.syncDao().rows("notice").any { it.payload.contains("레슨") })
+                    cloud.position(id, 2)
+                    study.change(id) { it.copy(section = "B") }
                     val repo = RoomPracticeRepository(db.practiceSessionDao())
                     val row = PracticeSession(0, id, 2000, 0, 62000, 60, "repeat", PracticeSessionStatus.COMPLETED)
                     study.logSession(row.copy(id = repo.insertSession(row)), 85)
@@ -135,6 +161,9 @@ class StudyExchangeTest {
                     check(sync.sync().success)
                 }
                 if (step!! >= 3) {
+                    check(state.current.single().plan.assignment == "5~9마디")
+                    check(state.current.single().plan.section == "A")
+                    check(db.syncDao().rows("conflicts").single().payload.contains("section"))
                     check(state.sessions.single().bpm == 85)
                     check(state.sessions.single().hand == "왼손")
                     check(state.current.single().plan.bpm == 85)
@@ -145,13 +174,55 @@ class StudyExchangeTest {
                 check(ink.exists())
                 val mark = InkStorage(ctx).loadStrokes(id, 2).single()
                 check(mark.width == 200f && mark.height == 300f && mark.stroke.inputs.size == 2)
+                if (step == 3 && !bridge) {
+                    cloud.backup(backup)
+                    check(db.syncDao().rows("backups").size == 1)
+                }
+                if (step == 4) {
+                    val version = db.syncDao().rows("pageVersions").single()
+                    val compared = cloud.compare(version)
+                    check(compared.first!!.contentEquals(image(Color.GREEN)))
+                    check(compared.second.contentEquals(image(Color.RED)))
+                    cloud.restoreVersion(version)
+                    val restored = sheets.observePages(id).first()[1]
+                    check(files.toFile(restored.filePath).readBytes().contentEquals(image(Color.RED)))
+                    check(InkStorage(ctx).loadStrokes(id, 2).single().stroke.inputs.size == 2)
+                    cloud.choose(db.syncDao().rows("conflicts").single(), true)
+                    check(study.get(id).section == "B")
+                    check(sync.sync(song = id).success)
+                    if (!bridge) {
+                        val archive = db.syncDao().rows("backups").single()
+                        val validation = File(root, "check.zip")
+                        cloud.downloadBackup(archive, validation)
+                        check(validation.length() > 0)
+                        validation.delete()
+                        cloud.backup(backup)
+                        val newer = db.syncDao().rows("backups").first { it.id != archive.id }
+                        cloud.remove(listOf(newer))
+                        check(db.syncDao().rows("backups").single().id == archive.id)
+                    }
+                }
                 val again = sync.sync()
                 check(again.success && again.pushed == 0 && again.pulled == 0) { again.toString() }
+                if (step == 4 && !bridge) {
+                    var prepared = false
+                    cloud.restoreBackup(db.syncDao().rows("backups").single(), backup) { prepared = true }
+                    check(prepared && File(root, BackupManager.BACKUP_FILE_NAME).length() > 0)
+                    val restored = Room.databaseBuilder(app, PianoFlowDatabase::class.java, "study-test-$key.db").build()
+                    try {
+                        val restoredSong = requireNotNull(restored.sheetMusicDao().getByNumber(3))
+                        val page = restored.sheetPageDao().getForSheetOnce(restoredSong.id)[1]
+                        check(files.toFile(page.filePath).readBytes().contentEquals(image(Color.GREEN)))
+                        check(restored.studyDao().plan(restoredSong.id)?.plan?.section == "A")
+                        check(restored.practiceSessionDao().getAllOnce().single().bpm == 85)
+                        check(InkStorage(ctx).loadStrokes(restoredSong.id, 2).single().stroke.inputs.size == 2)
+                    } finally { restored.close() }
+                }
             }
         } finally {
             db.close()
             local?.delete()
-            if (bridge && (step == 3 || step == 4)) {
+            if (step == 3 || step == 4) {
                 val name = "study-test-$key.db"
                 val lock = File(app.cacheDir, "$name.lck")
                 check(app.deleteDatabase(name))

@@ -152,6 +152,12 @@ fun PracticeViewerScreen(
     val spreadCount = if (twoPageMode) (uiState.pageCount + 1) / 2 else uiState.pageCount
     val effectiveInkEnabled = uiState.inkEnabled && !twoPageMode && !continuous
     var currentSheetPage by rememberSaveable(sheetId) { mutableIntStateOf(settings.lastPage(sheetId)) }
+    LaunchedEffect(sheetId, currentSheetPage, uiState.pages.size) {
+        if (currentSheetPage in uiState.pages.indices) {
+            delay(700)
+            container.rememberPage(sheetId, currentSheetPage)
+        }
+    }
     val pagerState = rememberPagerState(pageCount = { spreadCount })
     val listState = rememberLazyListState()
     val current = if (continuous) currentSheetPage else pagerState.currentPage
@@ -179,7 +185,7 @@ fun PracticeViewerScreen(
         }.collect { index ->
             if (currentSheetPage / step != index && index in 0 until spreadCount) {
                 currentSheetPage = index * step
-                settings.setLastPage(sheetId, currentSheetPage)
+                container.rememberPage(sheetId, currentSheetPage)
             }
         }
     }
@@ -219,7 +225,7 @@ fun PracticeViewerScreen(
                 if (continuous) {
                     listState.animateScrollToItem(index)
                     currentSheetPage = index
-                    settings.setLastPage(sheetId, index)
+                    container.rememberPage(sheetId, index)
                 }
                 else pagerState.animateScrollToPage(index)
             }
@@ -279,7 +285,7 @@ fun PracticeViewerScreen(
                 ) {
                 if (continuous) ContinuousPages(uiState.pages, listState) { tapped ->
                     currentSheetPage = tapped
-                    settings.setLastPage(sheetId, tapped)
+                    container.rememberPage(sheetId, tapped)
                     controlsVisible = !controlsVisible
                 }
                 else HorizontalPager(

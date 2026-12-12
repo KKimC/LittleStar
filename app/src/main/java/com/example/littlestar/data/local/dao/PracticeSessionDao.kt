@@ -32,6 +32,9 @@ interface PracticeSessionDao {
     @Update
     suspend fun update(session: PracticeSessionEntity)
 
+    @Query("SELECT sheetMusicId FROM practice_session WHERE id = :id")
+    suspend fun songId(id: Long): Long?
+
     @Query("DELETE FROM practice_session WHERE id = :id")
     suspend fun deleteById(id: Long)
 

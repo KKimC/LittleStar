@@ -54,7 +54,7 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
             val now = System.currentTimeMillis()
             val id = app.sheetRepository.insertSheet(SheetMusic(0L, title.trim(), null, folder, null, null, now, now))
             app.getSheetsUseCase.selectDirectory(folder)
-            app.syncSoonIfEnabled()
+            app.markChanged(id, "종이 악보")
             onAdded(id)
         }
     }

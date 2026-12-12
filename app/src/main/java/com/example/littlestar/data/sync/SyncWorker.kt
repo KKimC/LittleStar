@@ -27,10 +27,12 @@ class SyncWorker(
         if (!container.syncAuth.isSignedIn()) {
             return Result.success()
         }
+        val requested = container.syncPreferences.pendingRequest
         val result = container.syncEngine.sync()
         return if (result.success) {
             container.syncPreferences.setLastSyncAt(System.currentTimeMillis())
-            Result.success()
+            // 실행 중 KEEP으로 합쳐진 변경 요청도 한 번 더 처리한다.
+            if (requested != container.syncPreferences.pendingRequest) Result.retry() else Result.success()
         } else {
             Result.retry()
         }

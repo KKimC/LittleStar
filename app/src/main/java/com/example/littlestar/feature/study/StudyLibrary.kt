@@ -21,6 +21,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     val nav = LocalStudyNav.current
     val app = LocalAppContainer.current
     val dirs by vm.directories.collectAsState()
+    val cloud by com.example.littlestar.feature.sync.cloudViewModel().state.collectAsState()
     val selected by app.settingsRepository.selectedDirectory.collectAsState(null)
     var filter by rememberSaveable { mutableStateOf("전체") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -69,7 +70,8 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
                         .padding(vertical = 14.dp)) {
                         Text(song.title, style = MaterialTheme.typography.titleSmall)
                         Caption("${p.course.label} · ${p.stage.label} · " +
-                            if (song.pages == 0) "종이 악보" else "${song.pages}쪽")
+                            (if (song.pages == 0) "종이 악보" else "${song.pages}쪽") +
+                            if (cloud.signed) " · ${cloud.status(song.id)}" else "")
                     }
                     if (p.trashedAt != null || p.archived) {
                         TextButton({ vm.change(song) { it.copy(trashedAt = null, archived = false) } }) { Text("복원") }

@@ -15,6 +15,8 @@ import com.example.littlestar.data.storage.RecordingFileStorage
 import com.example.littlestar.data.storage.SheetFileStorage
 import com.example.littlestar.data.sync.FirebaseSyncStore
 import com.example.littlestar.data.sync.SyncAuth
+import com.example.littlestar.data.sync.DeviceProfile
+import com.example.littlestar.data.sync.LiveSync
 import com.example.littlestar.data.sync.SyncEngine
 import com.example.littlestar.data.sync.SyncPreferences
 import com.example.littlestar.data.sync.SyncScheduler
@@ -46,11 +48,11 @@ class AppContainer(context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val sheetRepository: SheetRepository =
-        RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao())
+        RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao(), ::recordChange)
     val practiceRepository: PracticeRepository =
-        RoomPracticeRepository(database.practiceSessionDao())
+        RoomPracticeRepository(database.practiceSessionDao(), ::recordChange)
     val recordingRepository: RecordingRepository =
-        RoomRecordingRepository(database.recordingDao())
+        RoomRecordingRepository(database.recordingDao(), ::recordChange)
     val study = StudyRepository(
         database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(appContext), ::syncSoonIfEnabled,
     )
@@ -65,13 +67,37 @@ class AppContainer(context: Context) {
     val syncPreferences = SyncPreferences(appContext)
     val syncAuth = SyncAuth(appContext)
     private val firebaseSyncStore = FirebaseSyncStore(appContext)
-    val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore)
+    val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
+        DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage))
+    val cloud = syncEngine.cloud
+    val live = LiveSync(appContext, scope, firebaseSyncStore, syncPreferences, ::syncSoonIfEnabled)
+
+    private suspend fun recordChange(id: Long, label: String) {
+        cloud.queue(id, label)
+        syncSoonIfEnabled()
+    }
+
+    fun markChanged(id: Long, label: String) {
+        scope.launch {
+            cloud.queue(id, label)
+            syncSoonIfEnabled()
+        }
+    }
+
+    fun rememberPage(id: Long, page: Int) {
+        settingsRepository.setLastPage(id, page)
+        val at = System.currentTimeMillis()
+        scope.launch {
+            cloud.position(id, page, at)
+            syncSoonIfEnabled()
+        }
+    }
 
     val getSheetsUseCase = GetSheetsUseCase(sheetRepository, practiceRepository, settingsRepository, study.plans)
     val getDashboardStatsUseCase = GetDashboardStatsUseCase(sheetRepository, practiceRepository, settingsRepository)
     val getSheetDetailUseCase = GetSheetDetailUseCase(sheetRepository, practiceRepository)
     val saveScannedSheetUseCase = SaveScannedSheetUseCase(sheetRepository, sheetFileStorage)
-    val replaceSheetPagesUseCase = ReplaceSheetPagesUseCase(sheetRepository, sheetFileStorage)
+    val replaceSheetPagesUseCase = ReplaceSheetPagesUseCase(sheetRepository, sheetFileStorage, cloud.history)
     val appendSheetPagesUseCase = AppendSheetPagesUseCase(sheetRepository, sheetFileStorage)
     val deleteSheetUseCase = DeleteSheetUseCase(sheetRepository, sheetFileStorage, recordingFileStorage)
     val deleteDirectoryUseCase = DeleteDirectoryUseCase(sheetRepository, sheetFileStorage, recordingFileStorage)
@@ -91,6 +117,7 @@ class AppContainer(context: Context) {
 
     fun syncSoonIfEnabled() {
         if (syncPreferences.autoSyncEnabled && syncAuth.isSignedIn()) {
+            syncPreferences.pendingRequest = java.util.UUID.randomUUID().toString()
             SyncScheduler.syncSoon(appContext)
         }
     }

@@ -264,7 +264,7 @@ private fun SettingRow(label: String, enabled: Boolean) {
 }
 
 /** 복원 완료 후 앱을 재시작하여 복원된 데이터를 로드한다. */
-private fun restartApp(context: Context) {
+internal fun restartApp(context: Context) {
     val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
     launchIntent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
     context.startActivity(launchIntent)

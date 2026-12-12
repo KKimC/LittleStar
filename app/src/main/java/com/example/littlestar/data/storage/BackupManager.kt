@@ -22,8 +22,9 @@ class BackupManager(
     private val context: Context,
     private val archive: File? = null,
     private val lock: Mutex = Mutex(),
+    private val source: PianoFlowDatabase? = null,
 ) {
-    fun forArchive(file: File) = BackupManager(context, file, lock)
+    fun forArchive(file: File) = BackupManager(context, file, lock, source)
 
     private val backupFile: File
         get() = archive ?: File(context.getExternalFilesDir(null) ?: context.filesDir, BACKUP_FILE_NAME)
@@ -33,7 +34,7 @@ class BackupManager(
         withContext(Dispatchers.IO) {
             val temp = File(backupFile.parentFile, "backup.tmp")
             try {
-                val database = PianoFlowDatabase.getInstance(context)
+                val database = source ?: PianoFlowDatabase.getInstance(context)
                 database.withTransaction {
                     ZipOutputStream(temp.outputStream().buffered()).use { zip ->
                         addDatabaseFiles(zip)
@@ -94,12 +95,21 @@ class BackupManager(
             targets += File(context.filesDir, "sheets")
             if (File(staging, "recordings").isDirectory) targets += File(context.filesDir, "recordings")
             if (File(staging, "versions").isDirectory) targets += File(context.filesDir, "versions")
+            // SQLite가 WAL을 포함한 사본을 실제로 열 수 있어야만 원본을 교체한다.
+            android.database.sqlite.SQLiteDatabase.openDatabase(stagedDb.path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READWRITE).use { copy ->
+                copy.rawQuery("PRAGMA quick_check", null).use {
+                    check(it.moveToFirst() && it.getString(0) == "ok")
+                }
+                copy.rawQuery("SELECT count(*) FROM sheet_music", null).use { check(it.moveToFirst()) }
+                check(copy.version in 5..11)
+            }
             val original = File(staging, "previous").apply { check(mkdir()) }
-            PianoFlowDatabase.closeInstance()
+            if (source != null) source.close() else PianoFlowDatabase.closeInstance()
             val moved = mutableListOf<File>()
             try {
                 targets.forEach { target ->
-                    val source = if (target.parentFile == dbPath.parentFile) File(staging, "database/${target.name}")
+                    val source = if (target.parentFile == dbPath.parentFile) File(staging, "database/$DB_NAME" + target.name.removePrefix(dbPath.name))
                         else File(staging, target.name)
                     if (target.exists()) check(target.renameTo(File(original, target.name)))
                     moved += target
@@ -128,7 +138,7 @@ class BackupManager(
         listOf(dbFile, File(dbFile.path + "-wal"))
             .filter { it.exists() }
             .forEach { file ->
-                zip.putNextEntry(ZipEntry("database/${file.name}"))
+                zip.putNextEntry(ZipEntry("database/$DB_NAME" + file.name.removePrefix(dbFile.name)))
                 file.inputStream().use { it.copyTo(zip) }
                 zip.closeEntry()
             }

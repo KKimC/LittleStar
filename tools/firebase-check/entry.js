@@ -93,7 +93,7 @@ const group = (name) => {
   return collection(db, 'users', uid, 'qa_' + run + '_' + name + '_v3')
 }
 const blob = (path) => {
-  assert(/^users\/test\/v3\/(recordings|pages|ink)\/[a-f0-9-]+\.(dat|m4a|img)$/.test(path))
+  assert(/^users\/test\/v3\/(recordings|pages|ink|pageVersions)\/[a-f0-9-]+\.(dat|m4a|img|zip)$/.test(path))
   const [folder, name] = path.slice('users/test/v3/'.length).split('/')
   return ref(storage, 'users/' + uid + '/v3/' + folder + '/qa_' + run + '_' + name)
 }

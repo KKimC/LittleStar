@@ -52,6 +52,7 @@ fun SyncSettingsCard() {
     }
     val uiState by viewModel.state.collectAsState()
 
+    val busy by container.cloud.running.collectAsState()
     val webClientId = remember { container.syncAuth.webClientId() }
     val googleClient = remember(webClientId) {
         if (webClientId == null) {
@@ -85,6 +86,7 @@ fun SyncSettingsCard() {
     LaunchedEffect(uiState.signedIn, uiState.autoSync) {
         if (uiState.signedIn && uiState.autoSync) SyncScheduler.enablePeriodic(context)
         else SyncScheduler.disablePeriodic(context)
+        container.live.refresh()
     }
 
     PianoCard {
@@ -129,14 +131,14 @@ fun SyncSettingsCard() {
             )
             Spacer(Modifier.height(Dimens.SmallSpacing))
             Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing)) {
-                Button(onClick = viewModel::syncNow, enabled = !uiState.running) {
+                Button(onClick = viewModel::syncNow, enabled = !uiState.running && !busy) {
                     Text(if (uiState.running) "동기화 중..." else "지금 동기화")
                 }
-                OutlinedButton(onClick = { viewModel.signOut(); googleClient?.signOut() }, enabled = !uiState.running) {
+                OutlinedButton(onClick = { viewModel.signOut(); googleClient?.signOut() }, enabled = !uiState.running && !busy) {
                     Text("로그아웃")
                 }
             }
-            TextButton(onClick = viewModel::resyncAll, enabled = !uiState.running) {
+            TextButton(onClick = viewModel::resyncAll, enabled = !uiState.running && !busy) {
                 Text("전체 다시 동기화")
             }
         }
@@ -162,10 +164,12 @@ fun SyncSettingsCard() {
         }
 
         Text(
-            text = "앱을 열거나 악보를 저장하면 동기화를 요청하고, 이후 약 15분 간격으로 확인합니다.",
+            text = "앱을 사용하는 동안 다른 기기의 변경을 감지해요. 연결이 돌아오면 전송을 재개하고 백그라운드에서도 주기적으로 확인해요.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        CloudPanel(uiState.signedIn)
 
         uiState.lastSyncAt?.let { last ->
             Spacer(Modifier.height(Dimens.TinySpacing))
