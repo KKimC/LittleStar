@@ -59,6 +59,13 @@ fun TodayPlan() {
             if (state.goalReached) add("목표 달성")
         }
         Caption(summary.joinToString("  ·  "))
+        state.lessons.firstOrNull()?.let { lesson ->
+            val index = (state.today.toEpochDay() - lesson.date.localDay().toEpochDay()).toInt()
+            lesson.week.getOrNull(index)?.let { plan ->
+                Text("추천 연습 · ${index + 1}일차", Modifier.padding(top = 10.dp), style = MaterialTheme.typography.titleSmall)
+                Text(plan, Modifier.padding(bottom = 8.dp))
+            }
+        }
         com.example.littlestar.feature.sync.HomeCloud(state)
         if (goal.type == GoalType.TIME || goal.type == GoalType.BOTH) {
             LinearProgressIndicator(

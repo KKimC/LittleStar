@@ -28,7 +28,7 @@ internal suspend fun driveAuthorization(context: Context, email: String) =
             .setRequestedScopes(listOf(Scope("https://www.googleapis.com/auth/drive.readonly"))).build()
     ).await()
 
-internal class DriveScores(private val token: String) : ScoreSource {
+internal class DriveScores(private val token: String, private val lessons: Boolean = false) : ScoreSource {
     private val base = "https://www.googleapis.com/drive/v3/files"
 
     private fun open(uri: Uri): InputStream {
@@ -62,7 +62,8 @@ internal class DriveScores(private val token: String) : ScoreSource {
         var next = ""
         do {
             val query = "'$folder' in parents and 'me' in owners and trashed = false " +
-                "and mimeType = 'application/pdf' and name contains 'LittleStar - '"
+                if (lessons) "and name contains 'LittleStar-Lesson-'"
+                else "and mimeType = 'application/pdf' and name contains 'LittleStar - '"
             val uri = base.toUri().buildUpon()
                 .appendQueryParameter("q", query)
                 .appendQueryParameter("fields", "nextPageToken,files(id,name,sha256Checksum,size)")

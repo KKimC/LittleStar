@@ -1,6 +1,9 @@
 package com.example.littlestar.feature.study
 
 import androidx.compose.runtime.Composable
+import com.example.littlestar.data.storage.LessonPreview
+import com.example.littlestar.data.storage.LessonProblem
+import kotlinx.coroutines.CancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -22,6 +25,10 @@ data class LessonDraft(
     val error: String? = null,
 )
 
+internal data class LessonImportState(
+    val busy: Boolean = false, val preview: LessonPreview? = null, val message: String? = null,
+)
+
 class StudyViewModel(private val app: AppContainer) : ViewModel() {
     private val study = app.study
     val state = study.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyState())
@@ -34,6 +41,40 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
         editor.value = value
     }
     val draft = editor.asStateFlow()
+    private val incoming = MutableStateFlow(LessonImportState())
+    internal val lessonImport = incoming.asStateFlow()
+    internal val inbox = app.dots.status
+
+    fun checkLessons() {
+        app.appScope.launch { app.dots.check() }
+    }
+
+    private fun importTask(work: suspend () -> LessonImportState) {
+        if (incoming.value.busy) return
+        incoming.value = LessonImportState(busy = true)
+        viewModelScope.launch {
+            incoming.value = try { work() }
+            catch (e: CancellationException) { throw e }
+            catch (e: LessonProblem) { LessonImportState(message = e.message) }
+            catch (_: Exception) { LessonImportState(message = "레슨 반영 실패 · 저장 공간과 파일을 확인해 주세요.") }
+        }
+    }
+
+    fun readLesson(uri: android.net.Uri) = importTask {
+        LessonImportState(preview = app.lessonInbox.open(uri))
+    }
+
+    fun acceptLesson() {
+        val preview = incoming.value.preview ?: return
+        importTask {
+            app.lessonInbox.apply(preview)
+            LessonImportState(message = "레슨 ${preview.lesson.changes.size}곡을 반영했어요. 홈에서 오늘의 연습을 확인하세요.")
+        }
+    }
+
+    fun closeImport() {
+        if (!incoming.value.busy) incoming.value = LessonImportState()
+    }
 
     fun saveEntry(entry: Exercise, remove: Boolean = false) {
         app.appScope.launch { study.notebook.save(entry, remove) }

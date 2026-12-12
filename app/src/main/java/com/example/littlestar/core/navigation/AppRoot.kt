@@ -13,13 +13,13 @@ import com.example.littlestar.feature.mode.ModeSelectScreen
 import kotlinx.coroutines.launch
 
 @Composable
-private fun OpenSharedPdf(nav: androidx.navigation.NavHostController, uri: android.net.Uri?) {
+private fun OpenSharedFile(nav: androidx.navigation.NavHostController, uri: android.net.Uri?, lesson: Boolean) {
     if (uri == null) return
     val opened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(uri) {
         if (!opened.value) {
-            nav.navigate(Routes.SCANNER)
-            nav.currentBackStackEntry?.savedStateHandle?.set("sharedPdf", uri)
+            nav.navigate(if (lesson) "study/LESSON" else Routes.SCANNER)
+            nav.currentBackStackEntry?.savedStateHandle?.set(if (lesson) "sharedLesson" else "sharedPdf", uri)
             opened.value = true
         }
     }
@@ -31,7 +31,7 @@ private fun OpenSharedPdf(nav: androidx.navigation.NavHostController, uri: andro
  * 설정에서 모드를 바꾸면 Flow 갱신으로 즉시 해당 UI로 전환된다.
  */
 @Composable
-fun AppRoot(sharedScore: android.net.Uri? = null) {
+fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false) {
     val container = LocalAppContainer.current
     val mode by container.settingsRepository.appMode.collectAsState(
         initial = container.settingsRepository.currentAppMode()
@@ -52,7 +52,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null) {
             val navController = rememberNavController()
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, false)) {
                 AppNavHost(navController = navController)
-                OpenSharedPdf(navController, sharedScore)
+                OpenSharedFile(navController, sharedScore, sharedLesson)
             }
         }
 
@@ -60,7 +60,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null) {
             val navController = rememberNavController()
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, true)) {
                 PhoneNavHost(navController = navController)
-                OpenSharedPdf(navController, sharedScore)
+                OpenSharedFile(navController, sharedScore, sharedLesson)
             }
         }
     }

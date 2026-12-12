@@ -105,7 +105,7 @@ class StudyExchangeTest {
                 val ink = files.toFile("sheets/sheet-$id/page-002-ink.dat")
                 val replace = ReplaceSheetPagesUseCase(sheets, files, cloud.history)
                 if (step == 1) {
-                    replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
+                    if (bridge) replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
                     study.change(id) { it.copy(bpm = 75, targetBpm = 110, hand = "왼손", repetitions = 5) }
                     study.notebook.save(Exercise(id, EntryType.TASK, "9~16마디", hand = "왼손", page = 2, goal = 5, targetBpm = 95))
                     study.notebook.save(Exercise(id, EntryType.QUESTION, "왼손 운지"))
@@ -118,7 +118,17 @@ class StudyExchangeTest {
                         check(store.pull("probe", ahead.updatedAt).single().remoteId == "behind")
                     }
                     study.changeGoal { it.copy(type = GoalType.BOTH, minutes = 45) }
-                    study.saveLesson(1000L, 21000L, "연결", listOf(LessonItem(id, song.title, Stage.CHECK, "legato", "3~8마디")))
+                    if (bridge) {
+                        study.saveLesson(1000L, 21000L, "연결", listOf(LessonItem(id, song.title, Stage.CHECK, "legato", "3~8마디")))
+                    } else {
+                        val inbox = LessonInbox(ctx, db, study, files, ScorePdf(app), cloud, { true }) {}
+                        val data = lessonZip("""{"version":1,"id":"${java.util.UUID.randomUUID()}",
+                            "date":"2025-01-03","next":"2025-01-12","note":"연결",
+                            "songs":[{"czerny":3,"stage":"검사 준비","feedback":"legato","homework":"3~8마디","pdf":"three.pdf"}],
+                            "week":["하농","왼손","오른손","양손","느리게","연결","점검"]}""",
+                            "three.pdf" to lessonScore(Color.BLACK, Color.RED, Color.BLUE))
+                        inbox.apply(inbox.preview({ data.inputStream() }))
+                    }
                     val pen = Brush.createWithColorIntArgb(StockBrushes.pressurePen(), Color.RED, 5f, 0.1f)
                     val samples = MutableStrokeInputBatch()
                         .add(InputToolType.STYLUS, 20f, 55f, 0L)
@@ -152,11 +162,25 @@ class StudyExchangeTest {
                 check(state.goal.minutes == 45 && state.goal.type == GoalType.BOTH)
                 check(state.current.single().plan.stage == Stage.CHECK)
                 check(state.lessons.single().items.single().assignment == "3~8마디")
+                if (!bridge) {
+                    val lesson = state.lessons.single()
+                    check(lesson.week.size == 7 && lesson.week[0] == "하농" && lesson.week[6] == "점검")
+                    check(lesson.nextDay == java.time.LocalDate.parse("2025-01-12").toEpochDay())
+                }
+                fun matches(data: ByteArray, color: Int): Boolean {
+                    if (bridge || color == Color.GREEN) return data.contentEquals(image(color))
+                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
+                    val pixel = bitmap.getPixel(1, 1)
+                    bitmap.recycle()
+                    return listOf(0, 8, 16).all { shift ->
+                        kotlin.math.abs((pixel shr shift and 255) - (color shr shift and 255)) < 5
+                    }
+                }
                 val pages = sheets.observePages(id).first()
                 check(pages.size == 3)
                 listOf(Color.BLACK, if (step!! > 2) Color.GREEN else Color.RED, Color.BLUE).forEachIndexed { i, color ->
                     val data = files.toFile(pages[i].filePath).readBytes()
-                    check(data.contentEquals(image(color))) { "page ${i+1} step $step" }
+                    check(matches(data, color)) { "page ${i+1} step $step" }
                 }
                 if (step == 2) {
                     if (store is FirebaseSyncStore) {
@@ -204,10 +228,10 @@ class StudyExchangeTest {
                     val version = db.syncDao().rows("pageVersions").single()
                     val compared = cloud.compare(version)
                     check(compared.first!!.contentEquals(image(Color.GREEN)))
-                    check(compared.second.contentEquals(image(Color.RED)))
+                    check(matches(compared.second, Color.RED))
                     cloud.restoreVersion(version)
                     val restored = sheets.observePages(id).first()[1]
-                    check(files.toFile(restored.filePath).readBytes().contentEquals(image(Color.RED)))
+                    check(files.toFile(restored.filePath).readBytes().contentEquals(compared.second))
                     check(InkStorage(ctx).loadStrokes(id, 2).single().stroke.inputs.size == 2)
                     cloud.choose(db.syncDao().rows("conflicts").single(), true)
                     check(study.get(id).section == "B")
@@ -236,6 +260,7 @@ class StudyExchangeTest {
                         val page = restored.sheetPageDao().getForSheetOnce(restoredSong.id)[1]
                         check(files.toFile(page.filePath).readBytes().contentEquals(image(Color.GREEN)))
                         check(restored.studyDao().plan(restoredSong.id)?.plan?.section == "A")
+                        if (!bridge) check(restored.studyDao().lessons().first().single().lesson.week.lines().last() == "점검")
                         check(restored.practiceSessionDao().getAllOnce().single().bpm == 85)
                         check(InkStorage(ctx).loadStrokes(restoredSong.id, 2).single().stroke.inputs.size == 2)
                     } finally { restored.close() }

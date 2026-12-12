@@ -58,6 +58,7 @@ data class LessonItem(
 )
 data class Lesson(
     val id: String, val date: Long, val nextDay: Long?, val note: String, val items: List<LessonItem>,
+    val week: List<String> = emptyList(),
 )
 
 data class StudySong(val sheet: SheetMusic, val pages: Int, val plan: Plan) {

@@ -49,7 +49,7 @@ class PageHistory internal constructor(
     suspend fun capture(song: Long, order: Int, path: String, reason: String = "교체 전",
                         conflict: Boolean = false, push: Boolean = true) = withContext(Dispatchers.IO) {
         val image = files.toFile(path)
-        if (image.length() <= 0) return@withContext
+        if (image.length() <= 0) return@withContext null
         val ink = files.ink(song, order)
         val id = newKey()
         val zip = archive(id)
@@ -67,6 +67,7 @@ class PageHistory internal constructor(
                 .put("bytes", zip.length()).put("sha256", zip.sha()).put("ink", ink.exists())
                 .put("title", db.sheetMusicDao().getById(song)?.title ?: "악보")
             dao.save(CloudRow("pageVersions", id, song, now(), info.toString(), push))
+            zip
         } catch (e: Exception) {
             zip.delete()
             throw e

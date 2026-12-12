@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sharedScore(): android.net.Uri? {
-        if (intent.type != "application/pdf") return null
+        if (intent.type !in setOf("application/pdf", "application/zip", "application/x-zip-compressed")) return null
         val uri = when (intent.action) {
             android.content.Intent.ACTION_VIEW -> intent.data
             android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(
@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 // Application에서 생성한 컨테이너를 재사용한다.
                 val appContainer: AppContainer = (application as PianoFlowApplication).container
                 CompositionLocalProvider(LocalAppContainer provides appContainer) {
-                    AppRoot(sharedScore())
+                    AppRoot(sharedScore(), sharedLesson = intent.type != "application/pdf")
                 }
             }
         }

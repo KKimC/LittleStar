@@ -41,7 +41,7 @@ internal class StudySync(
                     "plans" -> count += cloud.merge.receive(collection, local(rec.remoteId) ?: continue, rec)
                     "goals" -> count += cloud.merge.receive(collection, 0, rec)
                     "lessons" -> if (!dao.hasLesson(rec.remoteId)) {
-                        val lesson = LessonRow(rec.remoteId, f.long("date") ?: continue, f.long("nextDay"), f.text("note"), true)
+                        val lesson = LessonRow(rec.remoteId, f.long("date") ?: continue, f.long("nextDay"), f.text("note"), true, f.text("week"))
                         val items = (f["items"] as? List<*>).orEmpty().mapIndexed { i, row ->
                             val m = row as Map<*, *>
                             LessonItemRow(lesson.id, i, local(m.text("song")) ?: 0L, m.text("title"),
@@ -93,7 +93,7 @@ internal class StudySync(
                     "feedback" to it.feedback, "assignment" to it.assignment)
             }
             store.upsert("lessons", lesson.id, mapOf("date" to lesson.date, "nextDay" to lesson.nextDay,
-                "note" to lesson.note, "items" to items, "updatedAt" to now))
+                "note" to lesson.note, "week" to lesson.week, "items" to items, "updatedAt" to now))
             dao.markUploaded(lesson.id)
             count++
         }

@@ -17,17 +17,19 @@ internal data class InboxState(
     val checked: Long = 0,
     val message: String? = null,
     val busy: Boolean = false,
+    val lessons: Boolean = false,
 )
 
 internal class DotsImport(
     private val context: Context,
     private val auth: SyncAuth,
     private val inbox: ScoreInbox,
+    private val lessons: com.example.littlestar.data.storage.LessonInbox,
 ) {
     private val owner = auth.uid()
     private val prefs = context.getSharedPreferences("dots_pdf", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(InboxState(prefs.getString("folder", null),
-        prefs.getLong("checked", 0), prefs.getString("message", null)))
+        prefs.getLong("checked", 0), prefs.getString("message", null), lessons = prefs.getBoolean("lessons", false)))
     val status = state.asStateFlow()
     private val lock = Mutex()
     private val manager get() = WorkManager.getInstance(context.applicationContext)
@@ -48,18 +50,23 @@ internal class DotsImport(
                 return@withContext if (interactive) authorization.pendingIntent else null
             }
             if (!active()) return@withContext null
-            val source = DriveScores(requireNotNull(authorization.accessToken))
-            val result = inbox.receive(source, target, ::active)
+            val token = requireNotNull(authorization.accessToken)
+            val enabled = state.value.lessons && target == state.value.folder
+            val report = if (enabled) lessons.receive(DriveScores(token, lessons = true), target) {
+                active() && state.value.lessons
+            } else null
+            val result = inbox.receive(DriveScores(token), target, ::active)
             if (active()) {
                 val checked = System.currentTimeMillis()
-                val message = result.message()
+                val message = listOfNotNull(report, result.message()).joinToString(" · ")
                 prefs.edit {
                     putString("folder", target)
+                    putBoolean("lessons", enabled)
                     putLong("checked", checked)
                     putString("message", message)
                     if (session == null) putString("session", UUID.randomUUID().toString())
                 }
-                state.value = InboxState(target, checked, message)
+                state.value = InboxState(target, checked, message, lessons = enabled)
                 if (session == null) {
                     val request = PeriodicWorkRequestBuilder<DotsWorker>(30, TimeUnit.MINUTES)
                         .setInputData(workDataOf("owner" to owner))
@@ -70,7 +77,7 @@ internal class DotsImport(
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) {
             if (active()) state.update { it.copy(message =
-                "가져오기 실패 · 내 계정의 폴더 링크, Drive 권한과 API 설정을 확인하세요. PDF를 직접 열어도 돼요.") }
+                "가져오기 실패 · 내 계정의 폴더 링크, Drive 권한과 API 설정을 확인하세요. 레슨 ZIP이나 PDF를 직접 열어도 돼요.") }
         } finally {
             state.update { it.copy(busy = false) }
             lock.unlock()
@@ -78,8 +85,15 @@ internal class DotsImport(
         null
     }
 
+    fun enableLessons(enable: Boolean, scope: CoroutineScope) {
+        if (!sameAccount() || state.value.folder == null || state.value.busy) return
+        prefs.edit { putBoolean("lessons", enable) }
+        state.update { it.copy(lessons = enable, message = null) }
+        if (enable) scope.launch { check() }
+    }
+
     fun onOpen(scope: CoroutineScope) {
-        if (state.value.folder != null && System.currentTimeMillis() - state.value.checked > 60_000) {
+        if (state.value.folder != null && (state.value.lessons || System.currentTimeMillis() - state.value.checked > 60_000)) {
             scope.launch { check() }
         }
     }
@@ -87,7 +101,7 @@ internal class DotsImport(
     fun disconnect() {
         prefs.edit { clear() }
         manager.cancelUniqueWork(job)
-        state.value = InboxState(message = "자동 등록을 껐어요. 받은 악보와 원본 PDF는 그대로 남아요.")
+        state.value = InboxState(message = "자동 등록을 껐어요. 받은 레슨과 악보, Drive 파일는 그대로 남아요.")
     }
 }
 

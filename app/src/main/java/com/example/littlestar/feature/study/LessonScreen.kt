@@ -32,6 +32,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     val recent = state.sinceLesson
+    LessonImportDialog(vm)
     if (draft == null) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -40,6 +41,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                     SectionTitle(if (state.lessons.isEmpty()) "첫 레슨 준비" else "지난 레슨 이후")
                     Text("${recent.days()}일 · ${formatPracticeTime(recent.seconds())} 연습")
                     state.lessons.firstOrNull()?.nextDay?.let { Caption("다음 레슨  ${LocalDate.ofEpochDay(it)}") }
+                    ReceiveLesson(vm)
                     Button(vm::startLesson, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("레슨 시작") }
                 }
             }
@@ -69,6 +71,16 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                 PianoCard {
                     SectionTitle(formatDate(lesson.date))
                     if (lesson.note.isNotBlank()) Text(lesson.note)
+                    if (lesson.week.isNotEmpty()) {
+                        var expanded by rememberSaveable(lesson.id) { mutableStateOf(false) }
+                        TextButton({ expanded = !expanded }) {
+                            Text(if (expanded) "연습 계획 접기" else "7일 연습 계획 보기")
+                        }
+                        if (expanded) lesson.week.forEachIndexed { index, plan ->
+                            val date = lesson.date.localDay().plusDays(index.toLong())
+                            Text("${date.monthValue}/${date.dayOfMonth}  $plan", Modifier.padding(bottom = 6.dp))
+                        }
+                    }
                     lesson.items.forEach { line ->
                         val song = state.byId[line.sheetId]
                         HorizontalDivider(Modifier.padding(vertical = 10.dp))

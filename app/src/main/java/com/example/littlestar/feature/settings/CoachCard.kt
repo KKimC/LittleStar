@@ -35,6 +35,7 @@ internal class CoachViewModel(private val app: AppContainer) : ViewModel() {
     val inbox = app.dots.status
     val canLink get() = app.syncAuth.isSignedIn()
     suspend fun connectDrive(folder: String, interactive: Boolean) = app.dots.check(folder, interactive)
+    fun allowLessons(enable: Boolean) = app.dots.enableLessons(enable, app.appScope)
     fun unlinkDrive() = app.dots.disconnect()
     fun preview(homework: Boolean) = app.coach.preview(homework).map { homework to it }
     fun connect(uri: Uri, homework: Boolean) { app.appScope.launch { app.coach.connect(uri, homework) } }

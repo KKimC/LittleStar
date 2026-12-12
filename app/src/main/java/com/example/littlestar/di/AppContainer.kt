@@ -77,12 +77,17 @@ class AppContainer(
     val syncAuth = SyncAuth(appContext, firebase)
     internal val scoreInbox = com.example.littlestar.data.storage.ScoreInbox(
         database, sheetFileStorage, scorePdf, ::syncSoonIfEnabled)
-    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox)
     val coach = CoachFile(userData, study.state, scope, syncAuth::uid)
     private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
         DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage))
     val cloud = syncEngine.cloud
+    private val lessonOwner = syncAuth.uid()
+    internal val lessonInbox = com.example.littlestar.data.storage.LessonInbox(
+        userData, database, study, sheetFileStorage, scorePdf, cloud,
+        { lessonOwner == syncAuth.uid() && !practicePrefs.contains("lesson_draft") }, ::syncSoonIfEnabled,
+    )
+    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox, lessonInbox)
     val live = LiveSync(appContext, scope, firebaseSyncStore, syncPreferences, ::syncSoonIfEnabled)
 
     private suspend fun recordChange(id: Long, label: String) {

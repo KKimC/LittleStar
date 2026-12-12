@@ -18,6 +18,7 @@ interface StudyDao {
     @Transaction @Query("SELECT * FROM lesson WHERE uploaded = 0") suspend fun pending(): List<LessonWithItems>
     @Query("SELECT EXISTS(SELECT 1 FROM lesson WHERE id = :id)") suspend fun hasLesson(id: String): Boolean
     @Query("UPDATE lesson SET uploaded = 1 WHERE id = :id") suspend fun markUploaded(id: String)
+    @Query("SELECT MAX(date) FROM lesson") suspend fun latestDate(): Long?
     @Insert suspend fun addLesson(row: LessonRow)
     @Insert suspend fun addItems(rows: List<LessonItemRow>)
 }

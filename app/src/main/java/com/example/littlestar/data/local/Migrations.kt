@@ -140,3 +140,9 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
             payload TEXT NOT NULL, dirty INTEGER NOT NULL, PRIMARY KEY(kind, id))""")
     }
 }
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE lesson ADD COLUMN week TEXT NOT NULL DEFAULT ''")
+    }
+}

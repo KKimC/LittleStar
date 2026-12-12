@@ -22,6 +22,14 @@ class PdfScoreTest {
         assertNull(driveFolderId("https://drive.google.com/drive/folders/$id/path"))
     }
 
+    @Test fun lessonInstructionsOnlyShareTheFolderAfterOptIn() {
+        val local = dotsLessonRequest(null)
+        assertFalse("drive.google.com" in local)
+        assertTrue("lesson.json" in local && "LittleStar-Lesson-" in local)
+        assertTrue("22~23쪽은 10번" in local && "24~25쪽은 11번" in local)
+        assertTrue("drive.google.com/drive/folders/sample-folder" in dotsLessonRequest("sample-folder"))
+    }
+
     @Test fun acceptsOnlyDeliberatelyNamedScores() {
         assertFalse(isDotsScore("images.pdf"))
         assertFalse(isDotsScore("LittleStar - .pdf"))

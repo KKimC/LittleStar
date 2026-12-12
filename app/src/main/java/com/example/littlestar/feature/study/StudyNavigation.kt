@@ -92,6 +92,11 @@ fun NavGraphBuilder.studyGraph() {
         val state by vm.state.collectAsState()
         val savedDraft by vm.draft.collectAsState()
         val draft = savedDraft.takeIf { tab == Tab.LESSON }
+        if (tab == Tab.LESSON) {
+            LaunchedEffect(entry) {
+                entry.savedStateHandle.remove<android.net.Uri>("sharedLesson")?.let(vm::readLesson)
+            }
+        }
         val pending by entry.savedStateHandle.getStateFlow(NEW_LESSON_SHEET, 0L).collectAsState()
         val scanned = state.byId[pending]
         LaunchedEffect(scanned?.id) {

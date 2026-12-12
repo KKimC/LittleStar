@@ -35,7 +35,7 @@ class CloudLibrary internal constructor(
         return uid
     }
 
-    private suspend fun <T> exclusive(block: suspend () -> T): T = withContext(Dispatchers.IO) {
+    internal suspend fun <T> exclusive(block: suspend () -> T): T = withContext(Dispatchers.IO) {
         lock.withLock {
             busy(true)
             try { block() } finally { busy(false) }
