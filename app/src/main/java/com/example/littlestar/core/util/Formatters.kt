@@ -23,8 +23,12 @@ fun formatMinutes(minutes: Int): String = when {
     else -> "${minutes}분"
 }
 
+fun formatPracticeTime(seconds: Long): String =
+    if (seconds in 1..59) "${seconds}초" else formatMinutes((seconds / 60).toInt())
+
 /** 초 단위를 "HH:MM" 형태로 변환 (예: 1500 -> "00:25", 5400 -> "01:30") */
 fun formatHoursMinutes(totalSeconds: Long): String {
+    if (totalSeconds in 1..59) return "${totalSeconds}초"
     val totalMinutes = totalSeconds / 60
     val hours = totalMinutes / 60
     val minutes = totalMinutes % 60

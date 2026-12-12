@@ -42,6 +42,14 @@ interface SheetRepository {
     /** 악보 페이지 전체를 교체한다(기존 페이지 삭제 후 새로 삽입). */
     suspend fun replacePages(sheetId: Long, pages: List<SheetPage>)
 
+    suspend fun replaceImage(page: SheetPage, newPath: String): Boolean
+
+    /** 기존 페이지를 유지한 채 새 페이지를 추가한다. */
+    suspend fun insertPages(pages: List<SheetPage>)
+
+    /** 해당 악보의 마지막 페이지 번호(없으면 0). */
+    suspend fun maxPageOrder(sheetId: Long): Int
+
     /** 악보와 연관 데이터를 삭제한다. */
     suspend fun deleteSheet(sheetId: Long)
 }

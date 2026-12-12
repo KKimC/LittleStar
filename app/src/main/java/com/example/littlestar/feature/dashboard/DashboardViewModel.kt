@@ -9,7 +9,6 @@ import com.example.littlestar.domain.repository.SheetRepository
 import com.example.littlestar.domain.usecase.DeleteDirectoryUseCase
 import com.example.littlestar.domain.usecase.GetDashboardStatsUseCase
 import com.example.littlestar.domain.usecase.GetSheetsUseCase
-import com.example.littlestar.core.util.naturalCompare
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +26,7 @@ data class DashboardUiState(
     val directories: List<SheetDirectory> = emptyList(),
     val selectedDirectoryId: Long? = null,
     val sheets: List<SheetWithPractice> = emptyList(),
+    val latest: SheetWithPractice? = null,
     val displayedMonth: YearMonth = YearMonth.now(),
     val sortOrder: SheetSortOrder = SheetSortOrder.NAME,
 )
@@ -39,7 +39,6 @@ class DashboardViewModel(
 ) : ViewModel() {
 
     private data class Selection(
-        val directoryId: Long? = null,
         val month: YearMonth = YearMonth.now(),
         val sortOrder: SheetSortOrder = SheetSortOrder.NAME,
     )
@@ -48,30 +47,25 @@ class DashboardViewModel(
 
     val uiState: StateFlow<DashboardUiState> = combine(
         getDashboardStats(),
-        getSheets.directories(),
-        getSheets.allSheets(),
+        getSheets.library(),
         selection,
-    ) { stats, directories, allSheets, sel ->
-        val effectiveId = sel.directoryId ?: directories.firstOrNull()?.id
-        val filtered = allSheets.filter { it.sheet.directoryId == effectiveId }
-        val sheets = when (sel.sortOrder) {
-            SheetSortOrder.NAME -> filtered.sortedWith(Comparator { a, b ->
-                naturalCompare(a.sheet.title, b.sheet.title)
-            })
-            SheetSortOrder.LATEST -> filtered.sortedByDescending { it.sheet.createdAt }
-        }
+    ) { stats, library, sel ->
         DashboardUiState(
-            stats = stats,
-            directories = directories,
-            selectedDirectoryId = effectiveId,
-            sheets = sheets,
+            stats = stats.copy(recentSheet = stats.recentSheet?.takeIf { it.id in library.visibleIds }),
+            directories = library.directories,
+            selectedDirectoryId = library.selectedId,
+            latest = library.latest,
+            sheets = when (sel.sortOrder) {
+                SheetSortOrder.NAME -> library.sheets
+                SheetSortOrder.LATEST -> library.sheets.sortedByDescending { it.sheet.createdAt }
+            },
             displayedMonth = sel.month,
             sortOrder = sel.sortOrder,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardUiState())
 
     fun selectDirectory(id: Long) {
-        selection.update { it.copy(directoryId = id) }
+        getSheets.selectDirectory(id)
     }
 
     fun addDirectory(name: String) {
@@ -79,7 +73,7 @@ class DashboardViewModel(
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             val id = getSheets.addDirectory(trimmed)
-            selection.update { it.copy(directoryId = id) }
+            getSheets.selectDirectory(id)
         }
     }
 
@@ -91,10 +85,7 @@ class DashboardViewModel(
 
     fun deleteDirectory(id: Long) {
         viewModelScope.launch {
-            deleteDirectoryUseCase(id)
-            if (selection.value.directoryId == id) {
-                selection.update { it.copy(directoryId = null) }
-            }
+            if (sheetRepository.getSheets(id).isEmpty()) deleteDirectoryUseCase(id)
         }
     }
 

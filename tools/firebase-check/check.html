@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LittleStar · 동기화 확인</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f6f5ed;
+        color: #25362e;
+        font-family: 'Malgun Gothic', sans-serif;
+        line-height: 1.6;
+        word-break: keep-all;
+      }
+      main {
+        max-width: 650px;
+        margin: 6vh auto;
+        padding: 20px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 32px;
+      }
+      #mode,
+      footer,
+      small {
+        font-size: 13px;
+        color: #516456;
+      }
+      h1 {
+        font-size: 29px;
+        margin: 12px 0;
+      }
+      p {
+        color: #4e6154;
+        font-size: 15px;
+      }
+      section {
+        background: white;
+        padding: 24px 28px;
+        border-radius: 20px;
+        border: 1px solid #e1e4da;
+        margin: 22px 0;
+      }
+      li {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        border-top: 1px solid #edf0ea;
+        padding: 12px 0;
+        font-size: 15px;
+      }
+      li:before {
+        counter-increment: item;
+        content: counter(item);
+        display: inline-grid;
+        place-items: center;
+        background: #eef0ec;
+        min-width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        font-size: 13px;
+      }
+      li.done:before,
+      li.current:before {
+        background: #416654;
+        color: white;
+      }
+      li.done:before {
+        content: '✓';
+      }
+      li.current {
+        font-weight: bold;
+      }
+      ol {
+        counter-reset: item;
+        padding: 0;
+        margin: 18px 0 4px;
+      }
+      button {
+        width: 100%;
+        padding: 15px 20px;
+        background: #36604a;
+        color: white;
+        border: 0;
+        font-weight: 600;
+        border-radius: 16px;
+        font-size: 16px;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: #61776a;
+        cursor: default;
+      }
+      footer {
+        text-align: center;
+        margin-top: 10px;
+      }
+      strong {
+        font-size: 18px;
+      }
+      b {
+        font-size: 21px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><b>♪ LittleStar</b><span id="mode">Firebase 연결 확인 중</span></header>
+      <h1>휴대폰과 태블릿 동기화 검사</h1>
+      <p>
+        두 Android 에뮬레이터에서 테스트 악보 한 곡을 주고받아요. 개인 보관함과 분리된 경로에 테스트용 자료를
+        저장하고, 검사가 끝나면 해당 자료만 삭제해요.
+      </p>
+      <section>
+        <strong id="status" role="status">테스트 준비 중</strong>
+        <ol>
+          <li>휴대폰에서 악보 3쪽과 필기, 숙제, 목표 저장</li>
+          <li>태블릿에서 확인 후 연습 기록과 무음 파일 전송</li>
+          <li>휴대폰에서 기록을 확인하고 악보 2쪽 교체</li>
+          <li>태블릿에서 변경한 쪽과 나머지 쪽 비교</li>
+        </ol>
+        <small id="counts"
+          >Google 인증은 이 탭에서만 처리해요. 로그인 정보는 테스트 기기로 보내지 않아요.</small
+        >
+      </section>
+      <button id="go" disabled>준비 중</button>
+      <footer id="hint">
+        LittleStar에 이미 연결한 Google 계정을 선택하세요. 처음 사용하는 계정은 Firebase에 사용자로 등록될 수
+        있어요.
+      </footer>
+    </main>
+    <script src="/client.js"></script>
+  </body>
+</html>

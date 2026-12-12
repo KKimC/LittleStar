@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Firebase client configuration and local test dependencies
+/app/google-services.json
+/tools/firebase-check/node_modules/
+/.idea/

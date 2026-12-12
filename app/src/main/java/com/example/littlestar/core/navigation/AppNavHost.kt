@@ -1,6 +1,7 @@
 package com.example.littlestar.core.navigation
 
 import androidx.compose.runtime.Composable
+import com.example.littlestar.feature.study.studyGraph
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -25,6 +26,7 @@ fun AppNavHost(
         navController = navController,
         startDestination = Routes.DASHBOARD,
     ) {
+        studyGraph()
         composable(Routes.DASHBOARD) {
             DashboardScreen(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
@@ -41,35 +43,33 @@ fun AppNavHost(
             SheetDetailScreen(
                 sheetId = sheetId,
                 onBack = { navController.popBackStack() },
-                onStartPractice = { navController.navigate(Routes.practiceViewer(sheetId)) },
+                onStartPractice = { navController.navigate(Routes.practiceViewer(sheetId, autoStart = true)) },
                 onRescanPages = { navController.navigate(Routes.scannerReplace(sheetId)) },
+                onAppendPages = { navController.navigate(Routes.scannerAppend(sheetId)) },
             )
         }
 
         composable(
             route = Routes.PRACTICE_VIEWER,
-            arguments = listOf(navArgument(Routes.ARG_SHEET_ID) { type = NavType.LongType }),
+            arguments = listOf(
+                navArgument(Routes.ARG_SHEET_ID) { type = NavType.LongType },
+                navArgument(Routes.ARG_AUTO_START) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+            ),
         ) { backStackEntry ->
             val sheetId = backStackEntry.arguments?.getLong(Routes.ARG_SHEET_ID) ?: 0L
+            val autoStart = backStackEntry.arguments?.getBoolean(Routes.ARG_AUTO_START) ?: false
             PracticeViewerScreen(
                 sheetId = sheetId,
+                autoStart = autoStart,
                 onBack = { navController.popBackStack() },
             )
         }
 
         composable(Routes.SETTINGS) {
             SettingsScreen(onBack = { navController.popBackStack() })
-        }
-
-        composable(Routes.SCANNER) {
-            ScannerScreen(
-                onBack = { navController.popBackStack() },
-                onSaved = { sheetId ->
-                    navController.navigate(Routes.sheetDetail(sheetId)) {
-                        popUpTo(Routes.DASHBOARD)
-                    }
-                },
-            )
         }
 
         composable(
@@ -79,6 +79,18 @@ fun AppNavHost(
             val sheetId = backStackEntry.arguments?.getLong(Routes.ARG_SHEET_ID) ?: 0L
             ScannerScreen(
                 replaceSheetId = sheetId,
+                onBack = { navController.popBackStack() },
+                onSaved = { navController.popBackStack() },
+            )
+        }
+
+        composable(
+            route = Routes.SCANNER_APPEND,
+            arguments = listOf(navArgument(Routes.ARG_SHEET_ID) { type = NavType.LongType }),
+        ) { backStackEntry ->
+            val sheetId = backStackEntry.arguments?.getLong(Routes.ARG_SHEET_ID) ?: 0L
+            ScannerScreen(
+                appendSheetId = sheetId,
                 onBack = { navController.popBackStack() },
                 onSaved = { navController.popBackStack() },
             )

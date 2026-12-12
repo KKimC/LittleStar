@@ -31,4 +31,8 @@ data class PracticeSessionEntity(
     val durationSeconds: Int?,
     val dailyMemo: String?,
     val status: PracticeSessionStatus,
+    val bpm: Int? = null,
+    val section: String? = null,
+    val hand: String? = null,
+    val repetitions: Int? = null,
 )

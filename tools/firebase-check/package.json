@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "firebase": "11.10.0",
+    "ws": "8.23.2"
+  }
+}

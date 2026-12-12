@@ -14,10 +14,10 @@ import com.example.littlestar.domain.model.SheetPage
 fun SheetDirectoryEntity.toDomain() = SheetDirectory(id, name, sortOrder)
 fun SheetMusicEntity.toDomain() = SheetMusic(id, title, composer, directoryId, czernyNumber, lessonNote, createdAt, updatedAt)
 fun SheetPageEntity.toDomain() = SheetPage(id, sheetMusicId, pageOrder, filePath)
-fun PracticeSessionEntity.toDomain() = PracticeSession(id, sheetMusicId, startedAt, startedRealtimeMs, endedAt, durationSeconds, dailyMemo, status)
+fun PracticeSessionEntity.toDomain() = PracticeSession(id, sheetMusicId, startedAt, startedRealtimeMs, endedAt, durationSeconds, dailyMemo, status, bpm, section, hand, repetitions)
 fun RecordingEntity.toDomain() = Recording(id, sheetMusicId, fileName, durationSeconds, createdAt, isRepresentative)
 
 fun SheetMusic.toEntity() = SheetMusicEntity(id, title, composer, directoryId, czernyNumber, lessonNote, createdAt, updatedAt)
 fun SheetPage.toEntity() = SheetPageEntity(id, sheetMusicId, pageOrder, filePath)
-fun PracticeSession.toEntity() = PracticeSessionEntity(id, sheetMusicId, startedAt, startedRealtimeMs, endedAt, durationSeconds, dailyMemo, status)
+fun PracticeSession.toEntity() = PracticeSessionEntity(id, sheetMusicId, startedAt, startedRealtimeMs, endedAt, durationSeconds, dailyMemo, status, bpm, section, hand, repetitions)
 fun Recording.toEntity() = RecordingEntity(id, sheetMusicId, fileName, durationSeconds, createdAt, isRepresentative)

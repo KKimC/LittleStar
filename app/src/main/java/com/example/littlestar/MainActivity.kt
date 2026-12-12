@@ -8,13 +8,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.navigation.compose.rememberNavController
 import com.example.littlestar.core.design.theme.PianoFlowTheme
-import com.example.littlestar.core.navigation.AppNavHost
+import com.example.littlestar.core.navigation.AppRoot
 import com.example.littlestar.di.AppContainer
 import com.example.littlestar.di.LocalAppContainer
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        (application as PianoFlowApplication).container.syncSoonIfEnabled()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -29,8 +33,7 @@ class MainActivity : ComponentActivity() {
                 // Application에서 생성한 컨테이너를 재사용한다.
                 val appContainer: AppContainer = (application as PianoFlowApplication).container
                 CompositionLocalProvider(LocalAppContainer provides appContainer) {
-                    val navController = rememberNavController()
-                    AppNavHost(navController = navController)
+                    AppRoot()
                 }
             }
         }

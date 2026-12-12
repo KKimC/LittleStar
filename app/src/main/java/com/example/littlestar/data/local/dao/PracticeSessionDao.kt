@@ -17,6 +17,9 @@ interface PracticeSessionDao {
     @Query("SELECT * FROM practice_session ORDER BY startedAt DESC")
     fun observeAll(): Flow<List<PracticeSessionEntity>>
 
+    @Query("SELECT * FROM practice_session ORDER BY startedAt DESC")
+    suspend fun getAllOnce(): List<PracticeSessionEntity>
+
     @Query("SELECT sheetMusicId, SUM(durationSeconds) AS totalSeconds FROM practice_session WHERE status = 'COMPLETED' GROUP BY sheetMusicId")
     fun observeTotalsBySheet(): Flow<List<SheetPracticeTotal>>
 

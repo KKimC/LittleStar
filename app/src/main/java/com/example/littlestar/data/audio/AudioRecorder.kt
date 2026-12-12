@@ -27,12 +27,17 @@ class AudioRecorder(private val context: Context) {
             @Suppress("DEPRECATION")
             MediaRecorder()
         }
-        newRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-        newRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        newRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        newRecorder.setOutputFile(file.absolutePath)
-        newRecorder.prepare()
-        newRecorder.start()
+        try {
+            newRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+            newRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            newRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            newRecorder.setOutputFile(file.absolutePath)
+            newRecorder.prepare()
+            newRecorder.start()
+        } catch (e: Exception) {
+            newRecorder.release()
+            throw e
+        }
 
         recorder = newRecorder
         startRealtimeMs = SystemClock.elapsedRealtime()
@@ -42,10 +47,10 @@ class AudioRecorder(private val context: Context) {
     fun stop(): Int {
         val recorder = recorder ?: return 0
         val durationSeconds = ((SystemClock.elapsedRealtime() - startRealtimeMs) / 1000).toInt()
-        runCatching { recorder.stop() }
+        val ok = runCatching { recorder.stop() }.isSuccess
         recorder.release()
         this.recorder = null
-        return durationSeconds
+        return if (ok) durationSeconds.coerceAtLeast(1) else 0
     }
 
     /** 녹음을 취소하고 리소스를 해제한다(파일은 호출부에서 정리). */

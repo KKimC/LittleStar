@@ -1,0 +1,121 @@
+package com.example.littlestar.feature.study
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.example.littlestar.core.design.components.*
+import com.example.littlestar.core.util.naturalCompare
+import com.example.littlestar.di.LocalAppContainer
+import com.example.littlestar.domain.model.*
+
+@Composable
+fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
+    val nav = LocalStudyNav.current
+    val app = LocalAppContainer.current
+    val dirs by vm.directories.collectAsState()
+    val selected by app.settingsRepository.selectedDirectory.collectAsState(null)
+    var filter by rememberSaveable { mutableStateOf("전체") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var edit by rememberSaveable { mutableStateOf<Long?>(null) }
+    var purge by rememberSaveable { mutableStateOf<Long?>(null) }
+    var create by rememberSaveable { mutableStateOf("") }
+    val list = rememberLazyListState()
+    val visible = state.songs.filter { s ->
+        val p = s.plan
+        s.title.contains(query.trim(), true) && when (filter) {
+            "보관" -> p.archived && p.trashedAt == null
+            "휴지통" -> p.trashedAt != null
+            "현재 연습" -> p.active
+            "전체" -> p.visible
+            "레퍼토리" -> p.visible && p.stage == Stage.KEEP
+            else -> p.visible && s.sheet.directoryId == selected
+        }
+    }.sortedWith { a, b ->
+        val group = a.sheet.directoryId.compareTo(b.sheet.directoryId)
+        if (group != 0) group else naturalCompare(a.title, b.title)
+    }
+    LaunchedEffect(filter, selected, query) { list.scrollToItem(0) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            TextButton(nav::scan) { Text("악보 촬영") }
+            TextButton({ create = "종이 악보" }) { Text("종이 악보 추가") }
+            TextButton({ create = "교재" }) { Text("새 교재") }
+        }
+        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("곡 이름 검색") },
+            singleLine = true)
+        Choices(listOf("전체", "현재 연습", "레퍼토리", "보관", "휴지통"), filter, { it }) { filter = it }
+        if (filter == "전체" || filter == "교재") {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                dirs.forEach { d ->
+                    FilterChip(filter == "교재" && d.id == selected,
+                        { app.getSheetsUseCase.selectDirectory(d.id); filter = "교재" }, { Text(d.name) })
+                }
+            }
+        }
+        Caption("총 ${visible.size}곡  ·  통과 ${visible.count { it.plan.stage == Stage.PASS }}곡")
+        LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            items(visible, key = { it.id }) { song ->
+                val p = song.plan
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f).clickable(enabled = p.trashedAt == null) { nav.open(song.id) }
+                        .padding(vertical = 14.dp)) {
+                        Text(song.title, style = MaterialTheme.typography.titleSmall)
+                        Caption("${p.course.label} · ${p.stage.label} · " +
+                            if (song.pages == 0) "종이 악보" else "${song.pages}쪽")
+                    }
+                    if (p.trashedAt != null || p.archived) {
+                        TextButton({ vm.change(song) { it.copy(trashedAt = null, archived = false) } }) { Text("복원") }
+                        if (p.trashedAt != null) TextButton({ purge = song.id }) { Text("영구 삭제") }
+                    } else {
+                        if (!p.active) IconButton({ vm.change(song) { it.copy(stage =
+                            if (it.stage == Stage.PASS || it.stage == Stage.KEEP) Stage.REVIEW else Stage.WORK) } }) {
+                            Icon(Icons.Default.AddCircleOutline, "${song.title} 연습 목록에 추가")
+                        }
+                        TextButton({ edit = song.id }) { Text("진도") }
+                        IconButton({ vm.change(song) { it.copy(archived = true) } }) {
+                            Icon(Icons.Default.Archive, "${song.title} 보관")
+                        }
+                    }
+                }
+                HorizontalDivider()
+            }
+            if (visible.isEmpty()) item { Text("해당하는 곡이 없습니다.", Modifier.padding(vertical = 24.dp)) }
+        }
+    }
+    edit?.let { state.byId[it] }?.let { song ->
+        PlanDialog(song, { edit = null }) { updated -> vm.change(song) { updated }; edit = null }
+    }
+    purge?.let { id ->
+        AlertDialog(onDismissRequest = { purge = null }, title = { Text("영구 삭제") },
+            text = { Text("${state.byId[id]?.title}의 악보, 필기, 연습 기록, 녹음이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.") },
+            confirmButton = { TextButton({ vm.purge(id); purge = null }) { Text("영구 삭제") } },
+            dismissButton = { TextButton({ purge = null }) { Text("취소") } })
+    }
+    if (create.isNotBlank()) {
+        var name by rememberSaveable { mutableStateOf("") }
+        var folder by rememberSaveable { mutableStateOf(selected ?: dirs.firstOrNull()?.id) }
+        AlertDialog(onDismissRequest = { create = "" }, title = { Text("$create 추가") },
+            text = { Column {
+                OutlinedTextField(name, { name = it }, label = { Text("이름") }, singleLine = true)
+                if (create != "교재") {
+                    Choices(dirs, dirs.firstOrNull { it.id == folder } ?: dirs.firstOrNull() ?: return@Column,
+                        { it.name }) { folder = it.id }
+                    Caption("이미지 없이 연습을 시작하고 나중에 촬영할 수 있어요.")
+                }
+            } },
+            confirmButton = { TextButton({
+                if (create == "교재") { vm.newDirectory(name); filter = "교재" }
+                else folder?.let { vm.addPaper(name, it, nav::open) }
+                create = ""
+            }, enabled = name.isNotBlank() && (create == "교재" || dirs.any { it.id == folder })) { Text("추가") } },
+            dismissButton = { TextButton({ create = "" }) { Text("취소") } })
+    }
+}

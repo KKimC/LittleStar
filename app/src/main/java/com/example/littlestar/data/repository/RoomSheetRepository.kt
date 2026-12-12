@@ -71,6 +71,16 @@ class RoomSheetRepository(
         sheetPageDao.replaceForSheet(sheetId, pages.map { it.toEntity() })
     }
 
+    override suspend fun replaceImage(page: SheetPage, newPath: String) =
+        sheetPageDao.replaceImage(page.id, page.sheetMusicId, page.pageOrder, page.filePath, newPath) == 1
+
+    override suspend fun insertPages(pages: List<SheetPage>) {
+        sheetPageDao.insertAll(pages.map { it.toEntity() })
+    }
+
+    override suspend fun maxPageOrder(sheetId: Long): Int =
+        sheetPageDao.maxPageOrder(sheetId) ?: 0
+
     override suspend fun deleteSheet(sheetId: Long) {
         sheetMusicDao.deleteById(sheetId)
     }

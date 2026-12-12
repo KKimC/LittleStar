@@ -2,7 +2,8 @@ package com.example.littlestar.feature.detail
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import androidx.compose.runtime.produceState
+import com.example.littlestar.data.storage.SheetImages
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -67,10 +68,10 @@ import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.core.util.formatDate
 import com.example.littlestar.core.util.formatDuration
-import com.example.littlestar.core.util.formatMinutes
+import com.example.littlestar.core.util.formatPracticeTime
 import com.example.littlestar.core.util.formatTime
 import com.example.littlestar.core.util.formatTimeRange
-import com.example.littlestar.data.audio.AudioPlayer
+import com.example.littlestar.feature.practice.RecordingUiState
 import com.example.littlestar.data.audio.AudioRecorder
 import com.example.littlestar.data.storage.SheetFileStorage
 import com.example.littlestar.di.LocalAppContainer
@@ -92,6 +93,7 @@ fun SheetDetailScreen(
     onBack: () -> Unit,
     onStartPractice: () -> Unit,
     onRescanPages: () -> Unit,
+    onAppendPages: () -> Unit,
 ) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
@@ -101,17 +103,24 @@ fun SheetDetailScreen(
             container.getSheetDetailUseCase,
             container.sheetRepository,
             container.practiceRepository,
-            container.deleteSheetUseCase,
+            container.study,
+            container.metronomeController,
             container.recordingRepository,
             container.recordingFileStorage,
             AudioRecorder(context.applicationContext),
-            AudioPlayer(),
+            container.appScope,
         )
     }
     val uiState by viewModel.uiState.collectAsState()
     val directories by viewModel.directories.collectAsState()
     val recordings by viewModel.recordings.collectAsState()
     val recordingUiState by viewModel.recordingUiState.collectAsState()
+    androidx.compose.runtime.LaunchedEffect(recordingUiState.message) {
+        recordingUiState.message?.let {
+            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+            viewModel.consumeAudioMessage()
+        }
+    }
     val detail = uiState.detail
 
     Scaffold(
@@ -138,8 +147,12 @@ fun SheetDetailScreen(
                 onBack = onBack,
                 onStartPractice = onStartPractice,
                 onRescanPages = onRescanPages,
+                onAppendPages = onAppendPages,
                 onSaveNote = viewModel::saveLessonNote,
-                onMoveSheet = viewModel::moveSheet,
+                onMoveSheet = {
+                    viewModel.moveSheet(it)
+                    container.getSheetsUseCase.selectDirectory(it)
+                },
                 onDeleteSheet = viewModel::deleteSheet,
                 onDeleteSession = viewModel::deleteSession,
                 onStartRecording = viewModel::startRecording,
@@ -167,6 +180,7 @@ private fun DetailContent(
     onBack: () -> Unit,
     onStartPractice: () -> Unit,
     onRescanPages: () -> Unit,
+    onAppendPages: () -> Unit,
     onSaveNote: (String) -> Unit,
     onMoveSheet: (Long) -> Unit,
     onDeleteSheet: suspend () -> Unit,
@@ -191,8 +205,14 @@ private fun DetailContent(
             .padding(Dimens.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
     ) {
-        SheetHeader(detail.sheet, pageCount = detail.pages.size, onRescanPages = onRescanPages)
+        SheetHeader(
+            detail.sheet,
+            pageCount = detail.pages.size,
+            onRescanPages = onRescanPages,
+            onAppendPages = onAppendPages,
+        )
         SectionPages(detail.pages, sheetFileStorage)
+        com.example.littlestar.feature.study.SongPlanCard(detail.sheet.id)
         SectionNote(detail.sheet.lessonNote, onSaveNote)
         SectionRecording(
             recordings = recordings,
@@ -205,7 +225,7 @@ private fun DetailContent(
             onExportRecording = onExportRecording,
             onImportRecording = onImportRecording,
         )
-        SectionRecords(detail.practiceSessions, onDeleteSession)
+        SectionRecords(detail.practiceSessions.filter { it.status == com.example.littlestar.domain.model.PracticeSessionStatus.COMPLETED }, onDeleteSession)
 
         Button(
             onClick = onStartPractice,
@@ -254,7 +274,7 @@ private fun DetailContent(
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("악보 삭제") },
-            text = { Text("악보와 연습 기록, 페이지 이미지가 모두 삭제됩니다.") },
+            text = { Text("악보와 연결된 기록을 휴지통으로 옮깁니다. 악보 탭에서 복원할 수 있어요.") },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteDialog = false
@@ -321,6 +341,7 @@ private fun SheetHeader(
     sheet: SheetMusic,
     pageCount: Int,
     onRescanPages: () -> Unit,
+    onAppendPages: () -> Unit,
 ) {
     Column {
         Text(
@@ -368,32 +389,49 @@ private fun SheetHeader(
 
         Spacer(Modifier.height(Dimens.SmallSpacing))
 
-        OutlinedButton(
-            onClick = onRescanPages,
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing),
         ) {
-            Icon(Icons.Filled.Description, contentDescription = null)
-            Spacer(Modifier.width(Dimens.SmallSpacing))
-            Text("페이지 다시 스캔")
+            OutlinedButton(
+                onClick = onAppendPages,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Filled.Description, contentDescription = null)
+                Spacer(Modifier.width(Dimens.SmallSpacing))
+                Text("페이지 추가")
+            }
+            OutlinedButton(
+                onClick = onRescanPages,
+                modifier = Modifier.weight(1f),
+            ) {
+                Icon(Icons.Filled.Description, contentDescription = null)
+                Spacer(Modifier.width(Dimens.SmallSpacing))
+                Text("전체 다시 스캔")
+            }
         }
     }
 }
 
 @Composable
-private fun SectionPages(
+internal fun SectionPages(
     pages: List<SheetPage>,
     sheetFileStorage: SheetFileStorage,
 ) {
     if (pages.isEmpty()) return
 
     Column {
-        SectionTitle("악보 페이지")
+        SectionTitle("악보 페이지 · ${pages.size}쪽")
         Spacer(Modifier.height(Dimens.SmallSpacing))
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(Dimens.ItemSpacing),
         ) {
             items(pages, key = { it.id }) { page ->
-                PageThumbnail(page = page, sheetFileStorage = sheetFileStorage)
+                val nav = com.example.littlestar.feature.study.LocalStudyNav.current
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    PageThumbnail(page = page, sheetFileStorage = sheetFileStorage)
+                    TextButton({ nav.replace(page.sheetMusicId, page.id) }) { Text("${page.pageOrder}쪽 교체") }
+                }
             }
         }
     }
@@ -404,12 +442,10 @@ private fun PageThumbnail(
     page: SheetPage,
     sheetFileStorage: SheetFileStorage,
 ) {
-    val bitmap = remember(page.filePath) {
-        runCatching {
-            BitmapFactory.decodeFile(sheetFileStorage.toFile(page.filePath).absolutePath)
-        }.getOrNull()
+    val loaded by produceState<android.graphics.Bitmap?>(null, page) {
+        value = SheetImages.load(sheetFileStorage.toFile(page.filePath), 768)
     }
-
+    val bitmap = loaded
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
@@ -429,7 +465,7 @@ private fun PageThumbnail(
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                text = "${page.pageOrder}쪽",
+                text = "${page.pageOrder}쪽\n이미지 확인 필요",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -521,6 +557,7 @@ private fun SectionRecording(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) onStartRecording()
+        else android.widget.Toast.makeText(context, "녹음하려면 마이크 권한이 필요합니다.", android.widget.Toast.LENGTH_SHORT).show()
     }
 
     val importLauncher = rememberLauncherForActivityResult(
@@ -530,7 +567,7 @@ private fun SectionRecording(
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("audio/mpeg")
+        ActivityResultContracts.CreateDocument("audio/mp4")
     ) { uri ->
         val recording = exportingRecording
         exportingRecording = null
@@ -765,7 +802,7 @@ private fun SectionRecords(
                         }
                         Spacer(Modifier.width(Dimens.SmallSpacing))
                         Text(
-                            text = formatMinutes((session.durationSeconds ?: 0) / 60),
+                            text = formatPracticeTime((session.durationSeconds ?: 0).toLong()),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

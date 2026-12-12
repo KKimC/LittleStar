@@ -19,6 +19,7 @@ class AudioPlayer {
         stop()
         onCompletion = onFinished
         val newPlayer = MediaPlayer()
+        player = newPlayer
         newPlayer.setDataSource(file.absolutePath)
         newPlayer.setOnCompletionListener {
             stop()
@@ -26,7 +27,6 @@ class AudioPlayer {
         }
         newPlayer.prepare()
         newPlayer.start()
-        player = newPlayer
     }
 
     /** 재생을 중지하고 리소스를 해제한다. */

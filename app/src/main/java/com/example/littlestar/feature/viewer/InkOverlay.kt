@@ -5,7 +5,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -19,9 +22,13 @@ import androidx.ink.authoring.compose.InProgressStrokes
 import androidx.ink.brush.Brush
 import androidx.ink.brush.StockBrushes
 import androidx.ink.rendering.android.canvas.CanvasStrokeRenderer
-import androidx.ink.strokes.Stroke
+import com.example.littlestar.data.storage.InkMark
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
+import com.example.littlestar.di.LocalAppContainer
 import com.example.littlestar.data.storage.InkStorage
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /**
@@ -33,6 +40,7 @@ fun InkOverlay(
     sheetId: Long,
     pageOrder: Int,
     inkStorage: InkStorage,
+    aspect: Float,
     brushType: InkBrushType,
     color: Color,
     size: Float,
@@ -41,43 +49,43 @@ fun InkOverlay(
     saveScope: CoroutineScope,
     modifier: Modifier = Modifier,
 ) {
-    val finishedStrokes = remember(sheetId, pageOrder) { mutableStateListOf<Stroke>() }
-    val renderer = remember { CanvasStrokeRenderer.create() }
-    val matrix = remember { Matrix() }
+    val finishedStrokes = remember(sheetId, pageOrder) { mutableStateListOf<InkMark>() }
+    val app = LocalAppContainer.current
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var loaded by remember(sheetId, pageOrder) { mutableStateOf(false) }
+    var lastClear by remember(sheetId, pageOrder) { mutableIntStateOf(clearSignal) }
+    var lastUndo by remember(sheetId, pageOrder) { mutableIntStateOf(undoSignal) }
+
 
     fun save() {
         val snapshot = finishedStrokes.toList()
-        saveScope.launch { inkStorage.saveStrokes(sheetId, pageOrder, snapshot) }
+        saveScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            inkStorage.saveStrokes(sheetId, pageOrder, snapshot)
+            app.syncSoonIfEnabled()
+        }
     }
 
     // 페이지 진입 시 기존 필기 로드
     LaunchedEffect(sheetId, pageOrder) {
-        val loaded = inkStorage.loadStrokes(sheetId, pageOrder)
-        if (loaded.isNotEmpty()) {
-            finishedStrokes.clear()
-            finishedStrokes.addAll(loaded)
-        }
+        finishedStrokes.addAll(inkStorage.loadStrokes(sheetId, pageOrder))
+        loaded = true
     }
 
-    LaunchedEffect(clearSignal) {
-        if (clearSignal > 0) {
+    // 화면이 다시 구성될 때 이전 페이지의 지우기/실행 취소 명령을 재실행하지 않는다.
+    LaunchedEffect(clearSignal, undoSignal) {
+        if (loaded && lastClear != clearSignal) {
             finishedStrokes.clear()
             save()
-        }
-    }
-    LaunchedEffect(undoSignal) {
-        if (undoSignal > 0 && finishedStrokes.isNotEmpty()) {
+        } else if (loaded && lastUndo != undoSignal && finishedStrokes.isNotEmpty()) {
             finishedStrokes.removeAt(finishedStrokes.lastIndex)
             save()
         }
+        lastClear = clearSignal
+        lastUndo = undoSignal
     }
 
-    // 페이지 이동/회전/이탈 시 저장
-    DisposableEffect(sheetId, pageOrder) {
-        onDispose { save() }
-    }
-
-    Box(modifier = modifier) {
+    if (!loaded) return
+    Box(modifier = modifier.onSizeChanged { viewport = it }) {
         // key()로 브러시 설정이 바뀌면 InProgressStrokes를 재생성해 새 브러시가 즉시 반영되게 한다.
         key(brushType, color, size) {
             val family = when (brushType) {
@@ -99,15 +107,50 @@ fun InkOverlay(
             InProgressStrokes(
                 defaultBrush = brush,
                 onStrokesFinished = { strokes ->
-                    finishedStrokes.addAll(strokes)
+                    val w = minOf(viewport.width.toFloat(), viewport.height * aspect)
+                    val h = w / aspect
+                    finishedStrokes.addAll(strokes.map {
+                        InkMark(it, (viewport.width - w) / 2, (viewport.height - h) / 2, w, h)
+                    })
                     save()
                 },
             )
         }
-        Canvas(Modifier.fillMaxSize()) {
-            drawIntoCanvas { canvas ->
-                finishedStrokes.forEach { stroke ->
-                    renderer.draw(canvas.nativeCanvas, stroke, matrix)
+        DrawInk(finishedStrokes, aspect)
+    }
+}
+
+@Composable
+internal fun SavedInk(sheetId: Long, pageOrder: Int, aspect: Float, source: String) {
+    val storage = LocalAppContainer.current.inkStorage
+    var marks by remember(sheetId, pageOrder, source) { mutableStateOf(emptyList<InkMark>()) }
+    LaunchedEffect(sheetId, pageOrder, source) { marks = storage.loadStrokes(sheetId, pageOrder) }
+    if (marks.isNotEmpty()) DrawInk(marks, aspect)
+}
+
+@Composable
+private fun DrawInk(marks: List<InkMark>, aspect: Float) {
+    val renderer = remember { CanvasStrokeRenderer.create() }
+    val matrix = remember { Matrix() }
+    Canvas(Modifier.fillMaxSize()) {
+        val width = minOf(size.width, size.height * aspect)
+        val height = width / aspect
+        drawIntoCanvas { canvas ->
+            marks.forEach { mark ->
+                matrix.reset()
+                if (mark.width > 0f && mark.height > 0f) {
+                    matrix.setScale(width / mark.width, height / mark.height)
+                    matrix.postTranslate((size.width - width) / 2 - mark.left * width / mark.width,
+                        (size.height - height) / 2 - mark.top * height / mark.height)
+                }
+                // Ink는 전달한 행렬로 획의 해상도를 계산한다. 실제 좌표 변환은 Canvas에 적용한다.
+                val native = canvas.nativeCanvas
+                val saveCount = native.save()
+                try {
+                    native.concat(matrix)
+                    renderer.draw(native, mark.stroke, matrix)
+                } finally {
+                    native.restoreToCount(saveCount)
                 }
             }
         }

@@ -9,12 +9,17 @@ import androidx.ink.storage.encode
 import androidx.ink.strokes.Stroke
 import androidx.ink.strokes.StrokeInputBatch
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+
+/** 화면 여백을 제외한 원본 악보 영역. 서로 다른 기기에서도 같은 음표 위에 그릴 수 있다. */
+data class InkMark(val stroke: Stroke, val left: Float, val top: Float, val width: Float, val height: Float)
 
 /**
  * 악보 페이지 위 필기 획(Stroke)을 페이지별로 저장/로드한다.
@@ -26,22 +31,34 @@ import java.io.File
 @OptIn(ExperimentalInkCustomBrushApi::class)
 class InkStorage(private val context: Context) {
 
+    // 빠르게 여러 획을 쓸 때 이전 저장 작업이 최신 파일을 덮지 않도록 순서를 보장한다.
+    private val lock = Mutex()
+    private suspend fun <T> lockedIo(action: () -> T): T =
+        lock.withLock { withContext(Dispatchers.IO) { action() } }
+
     private val filesDir: File get() = context.filesDir
 
     fun inkRelativePath(sheetId: Long, pageOrder: Int): String =
         "sheets/sheet-$sheetId/page-%03d-ink.dat".format(pageOrder)
 
-    suspend fun saveStrokes(sheetId: Long, pageOrder: Int, strokes: List<Stroke>) =
-        withContext(Dispatchers.IO) {
+    suspend fun saveStrokes(sheetId: Long, pageOrder: Int, strokes: List<InkMark>) =
+        lockedIo {
             val file = File(filesDir, inkRelativePath(sheetId, pageOrder))
             file.parentFile?.mkdirs()
             if (strokes.isEmpty()) {
                 file.delete()
-                return@withContext
+                return@lockedIo
             }
-            DataOutputStream(file.outputStream()).use { out ->
+            val temp = File(file.path + ".tmp")
+            DataOutputStream(temp.outputStream()).use { out ->
+                out.writeInt(-2)
                 out.writeInt(strokes.size)
-                for (stroke in strokes) {
+                for (mark in strokes) {
+                    val stroke = mark.stroke
+                    out.writeFloat(mark.left)
+                    out.writeFloat(mark.top)
+                    out.writeFloat(mark.width)
+                    out.writeFloat(mark.height)
                     val inputsBytes = ByteArrayOutputStream().use { baos ->
                         stroke.inputs.encode(baos)
                         baos.toByteArray()
@@ -59,21 +76,32 @@ class InkStorage(private val context: Context) {
                     out.writeFloat(stroke.brush.epsilon)
                 }
             }
+            if (!temp.renameTo(file)) temp.delete()
         }
 
-    suspend fun loadStrokes(sheetId: Long, pageOrder: Int): List<Stroke> =
-        withContext(Dispatchers.IO) {
+    suspend fun loadStrokes(sheetId: Long, pageOrder: Int): List<InkMark> =
+        lockedIo {
             val file = File(filesDir, inkRelativePath(sheetId, pageOrder))
-            if (!file.exists()) return@withContext emptyList()
+            if (!file.exists()) return@lockedIo emptyList()
             runCatching {
                 DataInputStream(file.inputStream()).use { input ->
-                    val count = input.readInt()
+                    val version = input.readInt()
+                    val count = if (version == -2) input.readInt() else version
+                    require(count in 0..100000)
+                    fun block(): ByteArray {
+                        val length = input.readInt()
+                        require(length in 0..minOf(input.available(), 16 * 1024 * 1024))
+                        return ByteArray(length).also(input::readFully)
+                    }
                     buildList {
                         repeat(count) {
-                            val inputsBytes = ByteArray(input.readInt())
-                            input.readFully(inputsBytes)
-                            val brushBytes = ByteArray(input.readInt())
-                            input.readFully(brushBytes)
+                            fun coordinate() = if (version == -2) input.readFloat() else 0f
+                            val left = coordinate()
+                            val top = coordinate()
+                            val width = coordinate()
+                            val height = coordinate()
+                            val inputsBytes = block()
+                            val brushBytes = block()
                             val colorLong = input.readLong()
                             val size = input.readFloat()
                             val epsilon = input.readFloat()
@@ -81,7 +109,7 @@ class InkStorage(private val context: Context) {
                             val inputs = StrokeInputBatch.decode(ByteArrayInputStream(inputsBytes))
                             val family = BrushFamily.decode(ByteArrayInputStream(brushBytes))
                             val brush = Brush.createWithColorLong(family, colorLong, size, epsilon)
-                            add(Stroke(brush, inputs))
+                            add(InkMark(Stroke(brush, inputs), left, top, width, height))
                         }
                     }
                 }

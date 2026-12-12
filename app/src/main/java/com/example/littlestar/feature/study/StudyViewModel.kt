@@ -1,0 +1,104 @@
+package com.example.littlestar.feature.study
+
+import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.littlestar.di.AppContainer
+import com.example.littlestar.di.LocalAppContainer
+import com.example.littlestar.domain.model.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class LessonDraft(
+    val started: Long,
+    val day: LocalDate,
+    val next: LocalDate?,
+    val note: String = "",
+    val lines: List<LessonItem> = emptyList(),
+    val saving: Boolean = false,
+    val error: String? = null,
+)
+
+class StudyViewModel(private val app: AppContainer) : ViewModel() {
+    private val study = app.study
+    val state = study.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyState())
+    val directories = app.sheetRepository.observeDirectories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private val editor = MutableStateFlow<LessonDraft?>(null)
+    val draft = editor.asStateFlow()
+
+    fun change(song: StudySong, block: (Plan) -> Plan) {
+        app.appScope.launch { study.change(song.id, block) }
+    }
+
+    fun move(id: Long, step: Int) {
+        val ids = state.value.current.map { it.id }.toMutableList()
+        val from = ids.indexOf(id)
+        if (from !in ids.indices || from + step !in ids.indices) return
+        ids.add(from + step, ids.removeAt(from))
+        app.appScope.launch { study.reorder(ids) }
+    }
+
+    fun newDirectory(name: String) {
+        app.appScope.launch {
+            app.getSheetsUseCase.selectDirectory(app.getSheetsUseCase.addDirectory(name.trim()))
+            app.syncSoonIfEnabled()
+        }
+    }
+
+    fun addPaper(title: String, folder: Long, onAdded: (Long) -> Unit) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val id = app.sheetRepository.insertSheet(SheetMusic(0L, title.trim(), null, folder, null, null, now, now))
+            app.getSheetsUseCase.selectDirectory(folder)
+            app.syncSoonIfEnabled()
+            onAdded(id)
+        }
+    }
+
+    fun purge(id: Long) {
+        app.appScope.launch {
+            if (study.get(id).trashedAt != null) app.deleteSheetUseCase(id)
+            app.syncSoonIfEnabled()
+        }
+    }
+
+    fun startLesson() {
+        val day = LocalDate.now()
+        editor.value = LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
+            lines = state.value.current.map { it.line(it.plan.stage) })
+    }
+
+    private fun StudySong.line(stage: Stage) = LessonItem(id, title, stage, "", plan.assignment)
+    fun revise(block: (LessonDraft) -> LessonDraft) = editor.update { old ->
+        if (old == null || old.saving) old else block(old)
+    }
+    fun add(song: StudySong, stage: Stage) = revise { draft ->
+        if (draft.lines.any { it.sheetId == song.id }) draft else draft.copy(lines = draft.lines + song.line(stage))
+    }
+    fun cancel() { if (editor.value?.saving == false) editor.value = null }
+    fun save() {
+        val d = editor.value ?: return
+        if (d.saving) return
+        editor.value = d.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                val date = if (d.day == d.started.localDay()) d.started else
+                    d.day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                study.saveLesson(date, d.next?.toEpochDay(), d.note, d.lines)
+                editor.value = null
+            } catch (e: Exception) {
+                editor.value = d.copy(error = "저장하지 못했어요. 곡과 저장 공간을 확인해 주세요.")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun studyViewModel(): StudyViewModel {
+    val app = LocalAppContainer.current
+    return viewModel { StudyViewModel(app) }
+}

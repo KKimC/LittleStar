@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import com.example.littlestar.data.local.entity.SheetMusicEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +12,12 @@ import kotlinx.coroutines.flow.Flow
 interface SheetMusicDao {
     @Query("SELECT * FROM sheet_music ORDER BY directoryId, czernyNumber ASC, title ASC")
     fun observeAll(): Flow<List<SheetMusicEntity>>
+
+    @Query("SELECT * FROM sheet_music ORDER BY directoryId, czernyNumber ASC, title ASC")
+    suspend fun getAllOnce(): List<SheetMusicEntity>
+
+    @Update
+    suspend fun update(sheet: SheetMusicEntity)
 
     @Query("SELECT * FROM sheet_music WHERE directoryId = :directoryId ORDER BY czernyNumber ASC, title ASC")
     fun observeByDirectory(directoryId: Long): Flow<List<SheetMusicEntity>>
@@ -23,6 +30,9 @@ interface SheetMusicDao {
 
     @Query("SELECT * FROM sheet_music WHERE id = :id")
     fun observeById(id: Long): Flow<SheetMusicEntity?>
+
+    @Query("SELECT * FROM sheet_music WHERE czernyNumber = :number")
+    suspend fun getByNumber(number: Int): SheetMusicEntity?
 
     @Query("SELECT * FROM sheet_music WHERE id = :id")
     suspend fun getById(id: Long): SheetMusicEntity?
@@ -41,4 +51,7 @@ interface SheetMusicDao {
 
     @Query("SELECT COUNT(*) FROM sheet_music")
     suspend fun count(): Int
+
+    @Query("SELECT COUNT(*) FROM sheet_music WHERE directoryId = :directoryId")
+    suspend fun countByDirectory(directoryId: Long): Int
 }

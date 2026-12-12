@@ -1,44 +1,37 @@
 package com.example.littlestar.feature.detail
 
 import android.net.Uri
-import android.os.SystemClock
+import com.example.littlestar.feature.practice.RecordingController
+import kotlinx.coroutines.CoroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.littlestar.data.audio.AudioPlayer
 import com.example.littlestar.data.audio.AudioRecorder
 import com.example.littlestar.data.storage.RecordingFileStorage
+import com.example.littlestar.feature.practice.PracticeClock
 import com.example.littlestar.domain.model.Recording
 import com.example.littlestar.domain.model.SheetDetail
 import com.example.littlestar.domain.model.SheetDirectory
 import com.example.littlestar.domain.repository.PracticeRepository
 import com.example.littlestar.domain.repository.RecordingRepository
 import com.example.littlestar.domain.repository.SheetRepository
-import com.example.littlestar.domain.usecase.DeleteSheetUseCase
+import com.example.littlestar.data.repository.StudyRepository
+import com.example.littlestar.feature.metronome.MetronomeController
+import kotlinx.coroutines.flow.first
 import com.example.littlestar.domain.usecase.GetSheetDetailUseCase
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class SheetDetailUiState(val detail: SheetDetail? = null)
 
-/**
- * 녹음 UI 상태.
- *  - [isRecording]: 녹음 진행 중 여부
- *  - [recordingElapsedSeconds]: 녹음 진행 중 표시용 경과 시간
- *  - [playingRecordingId]: 현재 재생 중인 녹음 id (없으면 null)
- */
-data class RecordingUiState(
-    val isRecording: Boolean = false,
-    val recordingElapsedSeconds: Long = 0L,
-    val playingRecordingId: Long? = null,
+/** 연습 타이머 UI 상태(휴대폰 모드에서 사용). */
+data class PracticeTimerUiState(
+    val isRunning: Boolean = false,
+    val elapsedSeconds: Long = 0L,
 )
 
 class SheetDetailViewModel(
@@ -46,11 +39,12 @@ class SheetDetailViewModel(
     getSheetDetail: GetSheetDetailUseCase,
     private val sheetRepository: SheetRepository,
     private val practiceRepository: PracticeRepository,
-    private val deleteSheetUseCase: DeleteSheetUseCase,
+    private val study: StudyRepository,
+    private val metronome: MetronomeController,
     private val recordingRepository: RecordingRepository,
     private val recordingFileStorage: RecordingFileStorage,
-    private val audioRecorder: AudioRecorder,
-    private val audioPlayer: AudioPlayer,
+    audioRecorder: AudioRecorder,
+    private val saveScope: CoroutineScope,
 ) : ViewModel() {
 
     val uiState: StateFlow<SheetDetailUiState> = getSheetDetail(sheetId)
@@ -63,11 +57,52 @@ class SheetDetailViewModel(
     val recordings: StateFlow<List<Recording>> = recordingRepository.observeRecordings(sheetId)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _recordingUiState = MutableStateFlow(RecordingUiState())
-    val recordingUiState: StateFlow<RecordingUiState> = _recordingUiState.asStateFlow()
+    private val audio = RecordingController(
+        sheetId, recordingRepository, recordingFileStorage, audioRecorder, viewModelScope, saveScope,
+    )
+    val recordingUiState = audio.state
+    fun consumeAudioMessage() = audio.message(null)
 
-    private var recordingTickerJob: Job? = null
-    private var currentRecordingPath: String? = null
+    private val _practiceTimer = MutableStateFlow(PracticeTimerUiState())
+    val practiceTimer: StateFlow<PracticeTimerUiState> = _practiceTimer.asStateFlow()
+
+
+    private var usedBpm = false
+    private val clock = PracticeClock(sheetId, practiceRepository, viewModelScope, study, {
+        metronome.state.value.bpm.takeIf { usedBpm || metronome.state.value.isPlaying }
+    }) { running, elapsed ->
+        _practiceTimer.value = PracticeTimerUiState(running, elapsed)
+    }
+
+    fun applyPlanBpm(value: Int?) {
+        usedBpm = value != null
+        if (value != null) metronome.setBpm(value)
+    }
+
+    fun setBpm(value: Int) {
+        usedBpm = true
+        metronome.setBpm(value)
+        saveBpm()
+    }
+    private fun saveBpm() {
+        val bpm = metronome.state.value.bpm
+        saveScope.launch { study.change(sheetId) { it.copy(bpm = bpm) } }
+    }
+    fun toggleBeat() {
+        usedBpm = true
+        metronome.toggle()
+        saveBpm()
+    }
+
+    fun startPractice() {
+        if (metronome.state.value.isPlaying) usedBpm = true
+        clock.start()
+    }
+    suspend fun stopPractice(memo: String? = null) = clock.stop(memo)
+
+    init {
+        viewModelScope.launch { study.plans.first()[sheetId]?.bpm?.let { if (!usedBpm) metronome.setBpm(it) } }
+    }
 
     fun saveLessonNote(note: String) {
         viewModelScope.launch { sheetRepository.updateLessonNote(sheetId, note.ifBlank { null }) }
@@ -82,84 +117,22 @@ class SheetDetailViewModel(
     }
 
     suspend fun deleteSheet() {
-        deleteSheetUseCase(sheetId)
+        audio.close()
+        study.change(sheetId) { it.copy(trashedAt = System.currentTimeMillis()) }
     }
 
     fun startRecording() {
-        if (_recordingUiState.value.isRecording) return
-
-        val path = recordingFileStorage.newRelativePath(sheetId)
-        val file = recordingFileStorage.prepareFile(path)
-        runCatching { audioRecorder.start(file) }
-            .onSuccess {
-                currentRecordingPath = path
-                val startRealtimeMs = SystemClock.elapsedRealtime()
-                _recordingUiState.update { it.copy(isRecording = true, recordingElapsedSeconds = 0L) }
-                recordingTickerJob = viewModelScope.launch {
-                    while (isActive) {
-                        delay(1_000)
-                        val elapsed = (SystemClock.elapsedRealtime() - startRealtimeMs) / 1000
-                        _recordingUiState.update { it.copy(recordingElapsedSeconds = elapsed) }
-                    }
-                }
-            }
-            .onFailure {
-                currentRecordingPath = null
-                file.delete()
-            }
-    }
-
-    fun stopRecording() {
-        if (!_recordingUiState.value.isRecording) return
-        recordingTickerJob?.cancel()
-        recordingTickerJob = null
-
-        val durationSeconds = audioRecorder.stop()
-        val path = currentRecordingPath
-        currentRecordingPath = null
-        _recordingUiState.update { it.copy(isRecording = false, recordingElapsedSeconds = 0L) }
-
-        if (path == null) return
-        if (durationSeconds <= 0) {
-            viewModelScope.launch { recordingFileStorage.delete(path) }
-            return
-        }
         viewModelScope.launch {
-            recordingRepository.insertRecording(
-                Recording(
-                    id = 0,
-                    sheetMusicId = sheetId,
-                    fileName = path,
-                    durationSeconds = durationSeconds,
-                    createdAt = System.currentTimeMillis(),
-                    isRepresentative = false,
-                )
-            )
+            if (study.goal.first().quietRecording) metronome.stop()
+            audio.start()
         }
     }
+    fun stopRecording() = audio.stop()
 
-    fun togglePlayback(recording: Recording) {
-        val current = _recordingUiState.value.playingRecordingId
-        if (current == recording.id) {
-            audioPlayer.stop()
-            _recordingUiState.update { it.copy(playingRecordingId = null) }
-            return
-        }
-
-        audioPlayer.stop()
-        val file = recordingFileStorage.toFile(recording.fileName)
-        if (!file.exists()) return
-        _recordingUiState.update { it.copy(playingRecordingId = recording.id) }
-        audioPlayer.play(file) {
-            _recordingUiState.update { it.copy(playingRecordingId = null) }
-        }
-    }
+    fun togglePlayback(recording: Recording) = audio.play(recording)
 
     fun deleteRecording(recording: Recording) {
-        if (_recordingUiState.value.playingRecordingId == recording.id) {
-            audioPlayer.stop()
-            _recordingUiState.update { it.copy(playingRecordingId = null) }
-        }
+        if (audio.state.value.playingRecordingId == recording.id) audio.stopPlayback()
         viewModelScope.launch {
             recordingRepository.deleteRecording(recording.id)
             recordingFileStorage.delete(recording.fileName)
@@ -184,13 +157,15 @@ class SheetDetailViewModel(
 
     fun exportRecording(recording: Recording, targetUri: Uri) {
         viewModelScope.launch {
-            recordingFileStorage.exportRecording(recording.fileName, targetUri)
+            val ok = recordingFileStorage.exportRecording(recording.fileName, targetUri)
+            audio.message(if (ok) "녹음을 내보냈습니다." else "녹음을 내보내지 못했습니다.")
         }
     }
 
     fun importRecording(sourceUri: Uri) {
         viewModelScope.launch {
-            val imported = recordingFileStorage.importRecording(sheetId, sourceUri) ?: return@launch
+            val imported = recordingFileStorage.importRecording(sheetId, sourceUri)
+                ?: return@launch audio.message("재생 가능한 오디오 파일을 선택하세요.")
             recordingRepository.insertRecording(
                 Recording(
                     id = 0,
@@ -205,11 +180,7 @@ class SheetDetailViewModel(
     }
 
     override fun onCleared() {
-        if (_recordingUiState.value.isRecording) {
-            audioRecorder.cancel()
-            currentRecordingPath?.let { recordingFileStorage.toFile(it).delete() }
-        }
-        audioPlayer.stop()
+        audio.close()
         super.onCleared()
     }
 }

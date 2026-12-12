@@ -11,9 +11,9 @@ data class DayAttendance(
 
 /** 대시보드에 표시할 연습 통계 */
 data class DashboardStats(
-    val todayPracticeMinutes: Int,
+    val todaySeconds: Long,
     val goalMinutes: Int,
-    val weeklyPracticeMinutes: Int,
+    val weekSeconds: Long,
     val weeklyAttendance: List<DayAttendance>,
     /** 이어서 연습하기에 표시할 최근 연습 곡 (없으면 null) */
     val recentSheet: SheetMusic?,
@@ -22,7 +22,7 @@ data class DashboardStats(
 ) {
     /** 목표 달성률 (0f ~ 1f) */
     val goalProgress: Float
-        get() = if (goalMinutes == 0) 0f else (todayPracticeMinutes.toFloat() / goalMinutes).coerceIn(0f, 1f)
+        get() = if (goalMinutes == 0) 0f else (todaySeconds / 60f / goalMinutes).coerceIn(0f, 1f)
 }
 
 /** 하루 동안 연습한 한 곡의 합산 결과 */

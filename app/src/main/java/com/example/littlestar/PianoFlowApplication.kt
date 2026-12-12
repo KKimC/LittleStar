@@ -16,5 +16,6 @@ class PianoFlowApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         container.recoverRunningSessions()
+        container.scheduleSyncIfEnabled()
     }
 }

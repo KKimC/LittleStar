@@ -1,6 +1,9 @@
 package com.example.littlestar.data.storage
 
 import android.content.Context
+import androidx.room.withTransaction
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import com.example.littlestar.data.local.PianoFlowDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,31 +13,48 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * 앱 데이터(Room DB + 악보 이미지)를 단일 ZIP 파일로 백업/복원한다.
+ * 앱 데이터(Room DB + 악보 이미지 + 필기 + 녹음)를 단일 ZIP 파일로 백업/복원한다.
  *
  * 최신 백업 하나만 유지한다(같은 파일을 덮어쓴다).
- * DB는 WAL 모드이므로 .db와 함께 -wal/-shm 파일까지 함께 저장한다.
+ * DB는 WAL 모드이므로 .db와 함께 -wal 파일까지 함께 저장한다.
  */
-class BackupManager(private val context: Context) {
+class BackupManager(
+    private val context: Context,
+    private val archive: File? = null,
+    private val lock: Mutex = Mutex(),
+) {
+    fun forArchive(file: File) = BackupManager(context, file, lock)
 
     private val backupFile: File
-        get() = File(context.getExternalFilesDir(null) ?: context.filesDir, BACKUP_FILE_NAME)
+        get() = archive ?: File(context.getExternalFilesDir(null) ?: context.filesDir, BACKUP_FILE_NAME)
 
-    /** 현재 데이터를 백업 파일로 덮어쓰고 성공 여부를 반환한다. */
-    suspend fun backup(): Boolean = withContext(Dispatchers.IO) {
-        runCatching {
-            backupFile.parentFile?.mkdirs()
-            backupFile.outputStream().use { output ->
-                ZipOutputStream(output).use { zip ->
-                    addDatabaseFiles(zip)
-                    addSheetFiles(zip)
+    /** DB 쓰기를 잠시 막고 파일을 담는다. ZIP을 끝까지 쓴 경우에만 이전 백업을 교체한다. */
+    suspend fun backup(): Boolean = lock.withLock {
+        withContext(Dispatchers.IO) {
+            val temp = File(backupFile.parentFile, "backup.tmp")
+            try {
+                val database = PianoFlowDatabase.getInstance(context)
+                database.withTransaction {
+                    ZipOutputStream(temp.outputStream().buffered()).use { zip ->
+                        addDatabaseFiles(zip)
+                        addFiles(zip, "sheets")
+                        addFiles(zip, "recordings")
+                        addFiles(zip, "versions")
+                    }
                 }
+                temp.renameTo(backupFile)
+            } catch (e: Exception) {
+                false
+            } finally {
+                temp.delete()
             }
-        }.isSuccess
+        }
     }
 
     /** 백업 파일에서 복원하고 성공 여부를 반환한다. 복원 후 앱 재시작이 필요하다. */
-    suspend fun restore(): Boolean = withContext(Dispatchers.IO) {
+    suspend fun restore(): Boolean = lock.withLock { restoreLocked() }
+
+    private suspend fun restoreLocked(): Boolean = withContext(Dispatchers.IO) {
         if (!backupFile.exists()) return@withContext false
         runCatching {
             val staging = File(context.cacheDir, "restore").apply {
@@ -45,6 +65,8 @@ class BackupManager(private val context: Context) {
             ZipInputStream(backupFile.inputStream()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
+                    require(entry.name.substringBefore('/') in setOf("sheets", "database", "recordings", "versions"))
+                    require(entry.name.split('/').none { it == ".." } && !entry.name.startsWith('/'))
                     val target = File(staging, entry.name)
                     if (!target.canonicalPath.startsWith(staging.canonicalPath + File.separator)) {
                         throw SecurityException("잘못된 백업 파일 경로")
@@ -66,20 +88,31 @@ class BackupManager(private val context: Context) {
                 return@withContext false
             }
 
-            PianoFlowDatabase.closeInstance()
-
+            // 기존 백업에는 녹음 폴더가 없으므로 그 경우 로컬 녹음 파일은 보존한다.
             val dbPath = context.getDatabasePath(DB_NAME)
-            replaceFile(stagedDb, dbPath)
-            replaceFile(File(staging, "database/$DB_NAME-wal"), File(dbPath.path + "-wal"))
-            replaceFile(File(staging, "database/$DB_NAME-shm"), File(dbPath.path + "-shm"))
-
-            val targetSheets = File(context.filesDir, "sheets")
-            targetSheets.deleteRecursively()
-            val stagedSheets = File(staging, "sheets")
-            if (stagedSheets.exists()) {
-                stagedSheets.copyRecursively(targetSheets, overwrite = true)
+            val targets = mutableListOf(dbPath, File(dbPath.path + "-wal"), File(dbPath.path + "-shm"))
+            targets += File(context.filesDir, "sheets")
+            if (File(staging, "recordings").isDirectory) targets += File(context.filesDir, "recordings")
+            if (File(staging, "versions").isDirectory) targets += File(context.filesDir, "versions")
+            val original = File(staging, "previous").apply { check(mkdir()) }
+            PianoFlowDatabase.closeInstance()
+            val moved = mutableListOf<File>()
+            try {
+                targets.forEach { target ->
+                    val source = if (target.parentFile == dbPath.parentFile) File(staging, "database/${target.name}")
+                        else File(staging, target.name)
+                    if (target.exists()) check(target.renameTo(File(original, target.name)))
+                    moved += target
+                    if (source.exists() && !target.name.endsWith("-shm")) check(source.renameTo(target))
+                }
+            } catch (e: Exception) {
+                moved.asReversed().forEach { target ->
+                    target.deleteRecursively()
+                    val prior = File(original, target.name)
+                    if (prior.exists()) check(prior.renameTo(target))
+                }
+                throw e
             }
-
             staging.deleteRecursively()
             true
         }.getOrDefault(false)
@@ -89,17 +122,10 @@ class BackupManager(private val context: Context) {
     fun lastBackupTimeMillis(): Long? =
         if (backupFile.exists()) backupFile.lastModified() else null
 
-    private fun replaceFile(src: File, dest: File) {
-        dest.delete()
-        if (src.exists()) {
-            dest.parentFile?.mkdirs()
-            src.copyTo(dest, overwrite = true)
-        }
-    }
-
     private fun addDatabaseFiles(zip: ZipOutputStream) {
         val dbFile = context.getDatabasePath(DB_NAME)
-        listOf(dbFile, File(dbFile.path + "-wal"), File(dbFile.path + "-shm"))
+        check(dbFile.isFile)
+        listOf(dbFile, File(dbFile.path + "-wal"))
             .filter { it.exists() }
             .forEach { file ->
                 zip.putNextEntry(ZipEntry("database/${file.name}"))
@@ -108,8 +134,10 @@ class BackupManager(private val context: Context) {
             }
     }
 
-    private fun addSheetFiles(zip: ZipOutputStream) {
-        val sheetsDir = File(context.filesDir, "sheets")
+    private fun addFiles(zip: ZipOutputStream, folder: String) {
+        zip.putNextEntry(ZipEntry("$folder/"))
+        zip.closeEntry()
+        val sheetsDir = File(context.filesDir, folder)
         if (!sheetsDir.exists()) return
         sheetsDir.walkTopDown()
             .filter { it.isFile }

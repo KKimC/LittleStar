@@ -4,6 +4,12 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// google-services.json이 준비된 경우에만 Firebase 설정 플러그인을 적용한다.
+// (파일이 없으면 빌드는 되지만 Firebase는 초기화되지 않아 동기화가 비활성 상태로 동작)
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.example.littlestar"
     compileSdk {
@@ -35,6 +41,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -59,6 +66,15 @@ dependencies {
     implementation(libs.androidx.ink.authoring.compose)
     implementation(libs.androidx.ink.rendering)
     implementation(libs.androidx.ink.storage)
+
+    // Firebase 동기화
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    implementation(libs.firebase.storage)
+    implementation(libs.play.services.auth)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.kotlinx.coroutines.play.services)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

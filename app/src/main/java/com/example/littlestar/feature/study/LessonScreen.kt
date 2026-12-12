@@ -1,0 +1,165 @@
+package com.example.littlestar.feature.study
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.example.littlestar.core.design.components.*
+import com.example.littlestar.core.util.*
+import com.example.littlestar.domain.model.*
+import java.time.LocalDate
+
+@Composable
+private fun DayButton(label: String, day: LocalDate, select: (LocalDate) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton({
+        android.app.DatePickerDialog(context, { _, y, m, d -> select(LocalDate.of(y, m + 1, d)) },
+            day.year, day.monthValue - 1, day.dayOfMonth).show()
+    }) { Text("$label  $day") }
+}
+
+@Composable
+fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
+    val nav = LocalStudyNav.current
+    var choose by rememberSaveable { mutableStateOf(false) }
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    val recent = state.sinceLesson
+    if (draft == null) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            item {
+                PianoCard {
+                    SectionTitle(if (state.lessons.isEmpty()) "첫 레슨 준비" else "지난 레슨 이후")
+                    Text("${recent.days()}일 · ${formatPracticeTime(recent.seconds())} 연습")
+                    state.lessons.firstOrNull()?.nextDay?.let { Caption("다음 레슨  ${LocalDate.ofEpochDay(it)}") }
+                    Button(vm::startLesson, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("레슨 시작") }
+                }
+            }
+            if (state.lessons.isEmpty()) item { Text("레슨을 저장하면 날짜별 피드백과 숙제가 여기에 남아요.") }
+            items(state.lessons, key = { it.id }) { lesson ->
+                PianoCard {
+                    SectionTitle(formatDate(lesson.date))
+                    if (lesson.note.isNotBlank()) Text(lesson.note)
+                    lesson.items.forEach { line ->
+                        val song = state.byId[line.sheetId]
+                        HorizontalDivider(Modifier.padding(vertical = 10.dp))
+                        Text("${line.title} · ${line.stage.label}", style = MaterialTheme.typography.titleSmall)
+                        if (line.feedback.isNotBlank()) Text(line.feedback)
+                        if (line.assignment.isNotBlank()) Caption("숙제  ${line.assignment}")
+                        if (song != null && song.plan.trashedAt == null) {
+                            Row {
+                                TextButton({ nav.open(line.sheetId) }) { Text("곡 열기") }
+                                if (song.pages == 0) TextButton({ nav.append(line.sheetId) }) { Text("악보 촬영") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
+    BackHandler { discard = true }
+    val invalidDate = draft.day > state.today || (draft.next != null && draft.next <= draft.day)
+    val ids = draft.lines.map { it.sheetId }.toSet()
+    val missing = draft.lines.filter { it.stage.active && state.byId[it.sheetId]?.pages == 0 }
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                Caption("지난 레슨 이후  ${recent.days()}일 · ${formatPracticeTime(recent.seconds())}")
+                Caption("이번 레슨에서 제외한 곡은 기존 진도를 유지해요.")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DayButton("레슨일", draft.day) { day -> vm.revise { it.copy(day = day, next = day.plusWeeks(1)) } }
+                    DayButton("다음 레슨", draft.next ?: draft.day.plusWeeks(1)) { day -> vm.revise { it.copy(next = day) } }
+                    TextButton({ vm.revise { it.copy(next = null) } }) { Text("미정") }
+                }
+                if (draft.next == null) Caption("다음 레슨 미정")
+                if (invalidDate) Text("레슨일은 오늘까지, 다음 레슨은 그 이후로 선택하세요.", color = MaterialTheme.colorScheme.error)
+                OutlinedTextField(draft.note, { text -> vm.revise { it.copy(note = text) } },
+                    Modifier.fillMaxWidth(), label = { Text("오늘의 레슨 메모") })
+            }
+            items(draft.lines, key = { it.sheetId }) { line ->
+                val song = state.byId[line.sheetId]
+                val rows = recent.filter { it.sheetMusicId == line.sheetId }
+                val suggestion = song?.let(state::nextNumber)?.takeUnless { it.id in ids }
+                fun update(value: LessonItem) = vm.revise { draft ->
+                    draft.copy(lines = draft.lines.map { if (it.sheetId == value.sheetId) value else it })
+                }
+                PianoCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionTitle(line.title, Modifier.weight(1f))
+                        TextButton({ vm.revise { it.copy(lines = it.lines - line) } }) { Text("이번 레슨 제외") }
+                    }
+                    Caption("연습 ${rows.days()}일 · ${formatPracticeTime(rows.seconds())}")
+                    Choices(listOf(Stage.PASS, Stage.AGAIN, Stage.HOLD, Stage.CHECK, Stage.PREVIEW,
+                        Stage.WORK, Stage.REVIEW, Stage.KEEP), line.stage, { it.label }) { update(line.copy(stage = it)) }
+                    OutlinedTextField(line.feedback, { update(line.copy(feedback = it)) },
+                        Modifier.fillMaxWidth(), label = { Text("선생님 피드백") })
+                    OutlinedTextField(line.assignment, { update(line.copy(assignment = it)) },
+                        Modifier.fillMaxWidth(), label = { Text("다음 숙제") })
+                    if (song != null) {
+                        Row(Modifier.horizontalScroll(rememberScrollState())) {
+                            if (song.pages == 0) TextButton({ nav.append(song.id) }) { Text("악보 촬영") }
+                            else TextButton({ nav.open(song.id) }) { Text("악보 확인 · 교체") }
+                            if (suggestion != null) TextButton({
+                                vm.add(suggestion, if (song.plan.course == Course.CZERNY) Stage.PREVIEW else Stage.WORK)
+                            }) { Text("${suggestion.plan.number}번 숙제 추가") }
+                        }
+                    }
+                }
+            }
+            item {
+                OutlinedButton({ choose = true }, Modifier.fillMaxWidth()) { Text("숙제할 곡 추가") }
+                draft.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton({ discard = true }) { Text("취소") }
+            Button({ confirm = true }, Modifier.weight(1f),
+                enabled = !draft.saving && !invalidDate && (draft.lines.isNotEmpty() || draft.note.isNotBlank())) {
+                Text("레슨 종료 · 숙제 확인")
+            }
+        }
+    }
+    if (choose) {
+        var query by rememberSaveable { mutableStateOf("") }
+        val available = state.songs.filter { it.plan.visible && it.id !in ids && it.title.contains(query, true) }
+            .sortedWith { a, b -> naturalCompare(a.title, b.title) }
+        AlertDialog(onDismissRequest = { choose = false }, title = { Text("숙제 추가") },
+            text = { Column {
+                OutlinedTextField(query, { query = it }, label = { Text("곡 이름 검색") }, singleLine = true)
+                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    items(available, key = { it.id }) { song ->
+                        TextButton({
+                            vm.add(song, if (song.plan.course == Course.CZERNY) Stage.PREVIEW else Stage.WORK)
+                            choose = false
+                        }) { Text(song.title) }
+                    }
+                }
+                TextButton({ choose = false; nav.scan() }) { Text("새 악보 촬영 후 추가") }
+            } }, confirmButton = { TextButton({ choose = false }) { Text("닫기") } })
+    }
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("다음 연습 목록") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            draft.lines.filter { it.stage.active }.forEach { line ->
+                Text("${line.title} · ${line.stage.label}")
+                if (line in missing) TextButton({ confirm = false; nav.append(line.sheetId) }) { Text("악보 없음 · 지금 촬영") }
+            }
+            if (missing.isNotEmpty()) Caption("종이 악보로만 연습하는 곡은 사진 없이 저장해도 됩니다.")
+            if (draft.lines.none { it.stage.active }) Caption("이번 레슨에서 이어서 연습할 곡이 없습니다.")
+            draft.next?.let { Text("다음 레슨  $it", Modifier.padding(top = 12.dp)) }
+        } }, confirmButton = { TextButton({ confirm = false; vm.save() }) { Text("레슨 저장") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("수정") } })
+    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("작성을 취소할까요?") },
+        text = { Text("저장하지 않은 이번 레슨 내용이 사라집니다.") },
+        confirmButton = { TextButton({ discard = false; vm.cancel() }) { Text("작성 취소") } },
+        dismissButton = { TextButton({ discard = false }) { Text("계속 작성") } })
+}

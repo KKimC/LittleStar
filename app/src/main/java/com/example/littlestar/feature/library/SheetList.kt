@@ -20,7 +20,7 @@ import com.example.littlestar.domain.model.SheetWithPractice
 
 /**
  * 악보 목록. 한 곡을 탭하면 상세 화면으로 이동한다.
- * 40개 정도의 항목이므로 스크롤 성능을 고려하지 않고 단순 Column으로 렌더링한다.
+ * 홈에서 선택한 교재의 목록을 표시한다.
  */
 @Composable
 fun SheetList(
@@ -36,6 +36,20 @@ fun SheetList(
             }
         }
     }
+}
+
+/** 다른 기기에서 추가한 곡도 폴더를 찾지 않고 바로 열 수 있다. */
+@Composable
+fun RecentSheet(item: SheetWithPractice, open: (Long) -> Unit) {
+    Text(
+        text = "최근 등록 · ${item.sheet.title}  (${item.pageCount}쪽)",
+        modifier = Modifier.fillMaxWidth().clickable { open(item.sheet.id) }
+            .padding(vertical = Dimens.ItemSpacing),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.primary,
+        maxLines = 2,
+        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
 }
 
 @Composable

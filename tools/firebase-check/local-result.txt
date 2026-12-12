@@ -1,0 +1,17 @@
+2026-12-12T05:46:00.591Z Ready http://localhost:18262 local
+2026-12-12T05:46:05.536Z authorized local
+2026-12-12T05:46:05.537Z start 1 emulator-5560
+2026-12-12T05:46:10.436Z result 1 PASS
+2026-12-12T05:46:10.437Z start 2 emulator-5562
+2026-12-12T05:46:13.960Z fixture download OK
+2026-12-12T05:46:13.986Z fixture download OK
+2026-12-12T05:46:14.004Z fixture download OK
+2026-12-12T05:46:14.142Z fixture download OK
+2026-12-12T05:46:14.703Z result 2 PASS
+2026-12-12T05:46:14.704Z start 3 emulator-5560
+2026-12-12T05:46:16.794Z fixture download OK
+2026-12-12T05:46:17.189Z result 3 PASS
+2026-12-12T05:46:17.190Z start 4 emulator-5562
+2026-12-12T05:46:20.558Z fixture download OK
+2026-12-12T05:46:20.995Z result 4 PASS
+2026-12-12T05:46:21.182Z END PASS writes 13 reads 34 uploads 6 downloads 6 cleanup OK

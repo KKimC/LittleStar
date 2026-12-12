@@ -6,14 +6,24 @@ import com.example.littlestar.data.repository.RoomPracticeRepository
 import com.example.littlestar.data.repository.RoomRecordingRepository
 import com.example.littlestar.data.repository.RoomSheetRepository
 import com.example.littlestar.data.repository.SharedPrefsSettingsRepository
+import com.example.littlestar.data.repository.StudyRepository
+import com.example.littlestar.data.audio.MetronomePlayer
 import com.example.littlestar.data.storage.BackupManager
+import com.example.littlestar.data.storage.HanonImporter
 import com.example.littlestar.data.storage.InkStorage
 import com.example.littlestar.data.storage.RecordingFileStorage
 import com.example.littlestar.data.storage.SheetFileStorage
+import com.example.littlestar.data.sync.FirebaseSyncStore
+import com.example.littlestar.data.sync.SyncAuth
+import com.example.littlestar.data.sync.SyncEngine
+import com.example.littlestar.data.sync.SyncPreferences
+import com.example.littlestar.data.sync.SyncScheduler
+import com.example.littlestar.feature.metronome.MetronomeController
 import com.example.littlestar.domain.repository.PracticeRepository
 import com.example.littlestar.domain.repository.RecordingRepository
 import com.example.littlestar.domain.repository.SettingsRepository
 import com.example.littlestar.domain.repository.SheetRepository
+import com.example.littlestar.domain.usecase.AppendSheetPagesUseCase
 import com.example.littlestar.domain.usecase.DeleteDirectoryUseCase
 import com.example.littlestar.domain.usecase.DeleteSheetUseCase
 import com.example.littlestar.domain.usecase.GetDashboardStatsUseCase
@@ -34,31 +44,61 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
     private val database = PianoFlowDatabase.getInstance(appContext)
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val sheetRepository: SheetRepository =
         RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao())
     val practiceRepository: PracticeRepository =
         RoomPracticeRepository(database.practiceSessionDao())
     val recordingRepository: RecordingRepository =
         RoomRecordingRepository(database.recordingDao())
-    val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(appContext)
+    val study = StudyRepository(
+        database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(appContext), ::syncSoonIfEnabled,
+    )
+    val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(appContext, study)
     val sheetFileStorage = SheetFileStorage(appContext)
     val inkStorage = InkStorage(appContext)
     val recordingFileStorage = RecordingFileStorage(appContext)
     val backupManager = BackupManager(appContext)
+    val hanonImporter = HanonImporter(appContext, database, sheetFileStorage, sheetRepository)
 
-    val getSheetsUseCase = GetSheetsUseCase(sheetRepository, practiceRepository)
+    // Firebase 증분 동기화
+    val syncPreferences = SyncPreferences(appContext)
+    val syncAuth = SyncAuth(appContext)
+    private val firebaseSyncStore = FirebaseSyncStore(appContext)
+    val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore)
+
+    val getSheetsUseCase = GetSheetsUseCase(sheetRepository, practiceRepository, settingsRepository, study.plans)
     val getDashboardStatsUseCase = GetDashboardStatsUseCase(sheetRepository, practiceRepository, settingsRepository)
     val getSheetDetailUseCase = GetSheetDetailUseCase(sheetRepository, practiceRepository)
     val saveScannedSheetUseCase = SaveScannedSheetUseCase(sheetRepository, sheetFileStorage)
     val replaceSheetPagesUseCase = ReplaceSheetPagesUseCase(sheetRepository, sheetFileStorage)
+    val appendSheetPagesUseCase = AppendSheetPagesUseCase(sheetRepository, sheetFileStorage)
     val deleteSheetUseCase = DeleteSheetUseCase(sheetRepository, sheetFileStorage, recordingFileStorage)
     val deleteDirectoryUseCase = DeleteDirectoryUseCase(sheetRepository, sheetFileStorage, recordingFileStorage)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val appScope: CoroutineScope get() = scope
+
+    /**
+     * 휴대폰 모드에서 홈/곡 화면이 함께 사용하는 전역 메트로놈.
+     * 화면을 이동해도 재생 상태와 BPM이 유지된다.
+     */
+    val metronomeController = MetronomeController(scope, MetronomePlayer())
 
     /** 앱 시작 시 이전 프로세스에서 남은 RUNNING 세션을 INTERRUPTED로 정리한다. */
     fun recoverRunningSessions() {
         scope.launch { practiceRepository.interruptRunningSessions() }
+    }
+
+    fun syncSoonIfEnabled() {
+        if (syncPreferences.autoSyncEnabled && syncAuth.isSignedIn()) {
+            SyncScheduler.syncSoon(appContext)
+        }
+    }
+
+    /** 자동 동기화가 켜져 있고 로그인되어 있으면 주기 동기화를 예약한다. */
+    fun scheduleSyncIfEnabled() {
+        if (syncPreferences.autoSyncEnabled && syncAuth.isSignedIn()) {
+            SyncScheduler.enablePeriodic(appContext)
+        }
     }
 }

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import com.example.littlestar.data.local.entity.RecordingEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +12,15 @@ import kotlinx.coroutines.flow.Flow
 interface RecordingDao {
     @Query("SELECT * FROM recording WHERE sheetMusicId = :sheetId ORDER BY isRepresentative DESC, createdAt DESC")
     fun observeBySheet(sheetId: Long): Flow<List<RecordingEntity>>
+
+    @Query("SELECT * FROM recording ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<RecordingEntity>>
+
+    @Query("SELECT * FROM recording ORDER BY createdAt ASC")
+    suspend fun getAllOnce(): List<RecordingEntity>
+
+    @Update
+    suspend fun update(recording: RecordingEntity)
 
     @Query("SELECT * FROM recording WHERE id = :id")
     suspend fun getById(id: Long): RecordingEntity?

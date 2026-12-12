@@ -50,11 +50,11 @@ class GetDashboardStatsUseCase(
 
         fun dateOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
 
-        val todaySeconds = completed.filter { dateOf(it.startedAt) == today }.sumOf { it.durationSeconds!! }
+        val todaySeconds = completed.filter { dateOf(it.startedAt) == today }.sumOf { it.durationSeconds!!.toLong() }
         val weekSeconds = completed.filter {
             val d = dateOf(it.startedAt)
             !d.isBefore(startOfWeek) && !d.isAfter(endOfWeek)
-        }.sumOf { it.durationSeconds!! }
+        }.sumOf { it.durationSeconds!!.toLong() }
 
         val attendance = (0L..6L).map { offset ->
             val day = startOfWeek.plusDays(offset)
@@ -83,9 +83,9 @@ class GetDashboardStatsUseCase(
             }
 
         return DashboardStats(
-            todayPracticeMinutes = (todaySeconds / 60).toInt(),
+            todaySeconds = todaySeconds,
             goalMinutes = goalMinutes,
-            weeklyPracticeMinutes = (weekSeconds / 60).toInt(),
+            weekSeconds = weekSeconds,
             weeklyAttendance = attendance,
             recentSheet = recentSheet,
             practiceByDay = practiceByDay,

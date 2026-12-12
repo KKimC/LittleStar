@@ -1,0 +1,260 @@
+package com.example.littlestar
+
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.example.littlestar.domain.model.AppMode
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
+import java.io.File
+
+/** 전용 AVD에서 세로와 가로로 각각 실행한다. 실제 악보 저장 경로와 화면을 사용한다. */
+@RunWith(AndroidJUnit4::class)
+class SheetGesturesTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+    private val args = InstrumentationRegistry.getArguments()
+
+    // 각 모서리의 작은 색 표시로 확대 후 실제로 어느 끝까지 이동했는지 확인한다.
+    private fun score(page: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(1000, 1400, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.WHITE)
+        val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 2f }
+        for ((i, color) in listOf(Color.RED, Color.BLUE, Color.GREEN, Color.MAGENTA).withIndex()) {
+            pen.color = color
+            val x = if (i % 2 == 0) 12f else 964f
+            val y = if (i < 2) 12f else 1364f
+            canvas.drawRect(x, y, x + 24f, y + 24f, pen)
+        }
+        pen.color = Color.BLACK
+        pen.textSize = 42f
+        canvas.drawText("Etude    /    $page", 60f, 76f, pen)
+        pen.textSize = 20f
+        for (row in 0..7) {
+            val y = 150f + 160 * row
+            canvas.drawText((32 * (page - 1) + 4 * row + 1).toString(), 60f, y - 22f, pen)
+            for (line in 0..4) canvas.drawLine(60f, y + line * 14, 940f, y + line * 14, pen)
+            for (bar in 0..4) canvas.drawLine(60f + bar * 220, y, 60f + bar * 220, y + 56f, pen)
+            for (note in 0..15) {
+                val x = 90f + note * 55
+                val pitch = (page + row + note) % 9
+                val cy = y + 56f - pitch * 7
+                canvas.drawOval(x - 9f, cy - 6f, x + 9f, cy + 6f, pen)
+                val stem = if (pitch < 4) 8f else -8f
+                canvas.drawLine(x + stem, cy, x + stem, cy - stem * 6, pen)
+            }
+        }
+        return ByteArrayOutputStream().use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            bitmap.recycle()
+            it.toByteArray()
+        }
+    }
+
+    private fun find(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+        ui.waitUntil(12_000) { ui.onAllNodes(matcher).fetchSemanticsNodes().size == 1 }
+        return ui.onNode(matcher)
+    }
+
+    private fun page(index: Int) = find(hasContentDescription("악보 ${index}쪽")).assertIsDisplayed()
+
+    private fun capture(name: String): Bitmap {
+        ui.waitForIdle()
+        val bitmap = ui.onRoot().captureToImage().asAndroidBitmap()
+        if (args.getString("captureScore") == "true") {
+            File(ui.activity.cacheDir, "score-$name.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        return bitmap
+    }
+
+    private fun withScore(mode: AppMode, verify: (String) -> Unit) {
+        assumeTrue(args.getString("scoreGestures") == "true")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val settings = app.settingsRepository
+        val oldViewer = settings.viewerMode()
+        settings.setViewerMode("AUTO")
+        val oldMode = settings.currentAppMode()
+        val oldDirectory = runBlocking { settings.selectedDirectory.first() }
+        val title = "Etude-${System.currentTimeMillis()}"
+        val dir = runBlocking { app.getSheetsUseCase.addDirectory(title) }
+        try {
+            runBlocking {
+                settings.setAppMode(mode)
+                app.getSheetsUseCase.selectDirectory(dir)
+                app.saveScannedSheetUseCase(title, null, dir, (1..7).map(::score))
+            }
+            verify(title)
+        } finally {
+            runBlocking {
+                settings.setViewerMode(oldViewer)
+                oldMode?.let { settings.setAppMode(it) }
+                oldDirectory?.let { settings.selectDirectory(it) }
+                app.deleteDirectoryUseCase(dir)
+            }
+        }
+    }
+
+    @Test fun phonePreviewAndDetails() = withScore(AppMode.PHONE) { title ->
+        find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
+        find(hasContentDescription("1쪽")).performScrollTo()
+        val previews = find(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+            hasAnyDescendant(hasText("1쪽 교체")))
+        val row = ui.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange) and
+            hasAnyDescendant(hasText("쪽 교체", substring = true)))
+        previews.performTouchInput { swipeLeft() }
+        repeat(2) { row.performTouchInput { swipeLeft() } }
+        find(hasContentDescription("7쪽")).assertIsDisplayed()
+        capture("phone-last")
+        repeat(3) { row.performTouchInput { swipeRight() } }
+        find(hasContentDescription("1쪽")).assertIsDisplayed()
+        repeat(3) { ui.onRoot().performTouchInput { swipeUp() } }
+        ui.onNodeWithText("곡 삭제").assertIsDisplayed()
+        repeat(5) { ui.onRoot().performTouchInput { swipe(center.copy(y = height * .23f), center.copy(y = height * .84f), 300) } }
+        find(hasContentDescription("1쪽")).assertIsDisplayed()
+        capture("phone-first")
+    }
+
+    @Test fun viewerModesAndPosition() = verifyReadingModes(AppMode.TABLET)
+
+    @Test fun phoneViewerModesAndPosition() = verifyReadingModes(AppMode.PHONE)
+
+    private fun verifyReadingModes(mode: AppMode) = withScore(mode) { title ->
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val phone = mode == AppMode.PHONE
+        val enter = if (phone) "전체 화면 악보 보기" else "연습 시작"
+        val source = if (phone) hasText("최근 등록 · $title  (7쪽)")
+            else hasText(title) and hasText("7쪽") and hasClickAction()
+        find(source).performScrollTo().performClick()
+        find(hasText(enter)).performScrollTo().performClick()
+        page(1).performTouchInput { click(center) }
+        if (phone) find(hasText("시작") and hasClickAction()).performClick()
+        find(hasText("보기 방식")).performClick()
+        find(hasText("세로 연속")).performClick()
+        find(hasText("세로 연속")).assertIsDisplayed()
+        page(1).performTouchInput { click(center) }
+        ui.onRoot().performTouchInput { swipe(center.copy(y = height * .78f), center.copy(y = height * .22f), 520) }
+        capture("continuous")
+        repeat(28) {
+            if (!ui.onNodeWithContentDescription("악보 7쪽").isDisplayed())
+                ui.onRoot().performTouchInput { swipe(center.copy(y = height * .8f), center.copy(y = height * .15f), 300) }
+        }
+        capture("scroll-check")
+        page(7)
+        repeat(4) { ui.onRoot().performTouchInput { swipe(center.copy(y = height * .8f), center.copy(y = height * .15f), 300) } }
+        capture("continuous-last")
+        ui.onRoot().performTouchInput { click(center) }
+        find(hasText("세로 연속")).performClick()
+        find(hasText("한 쪽씩")).performClick()
+        page(7)
+        find(hasText("7 / 7")).assertIsDisplayed()
+        find(hasContentDescription("이전 페이지")).performClick()
+        page(6)
+        find(hasText("한 쪽씩")).performClick()
+        find(hasText("두 쪽 펼침")).performClick()
+        page(6)
+        if (landscape) page(5)
+        capture("mode-spread")
+        find(hasText("종료")).performClick()
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        find(hasText(enter)).performScrollTo().performClick()
+        page(6)
+        if (landscape) page(5)
+    }
+
+    private fun pinch(expand: Boolean) {
+        page(1).performTouchInput {
+            val start = if (expand) 0.10f else 0.32f
+            val end = if (expand) 0.26f else 0.05f
+            val halfSpan = Offset(width * start, 0f)
+            down(0, center - halfSpan)
+            down(1, center + halfSpan)
+            for (step in 1..12) {
+                val delta = Offset(width * (start + (end - start) * step / 12), 0f)
+                updatePointerTo(0, center - delta)
+                updatePointerTo(1, center + delta)
+                move()
+            }
+            up(1)
+            up(0)
+        }
+    }
+
+    @Test fun zoomPanThenTurn() = withScore(AppMode.TABLET) { title ->
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val step = if (landscape) 2 else 1
+        find(hasText(title) and hasText("7쪽") and hasClickAction()).performScrollTo().performClick()
+        find(hasText("연습 시작")).performScrollTo().performClick()
+        page(1)
+        if (landscape) page(2)
+        val fit = capture("fit")
+        // 원래 배율에서 위아래로 밀어도 페이지가 바뀌거나 도구가 열리지 않아야 한다.
+        for (x in listOf(0.8f, 0.5f)) {
+            page(1).performTouchInput {
+                swipe(Offset(width * x, height * 0.75f), Offset(width * x, height * 0.25f), 400)
+            }
+            page(1)
+            ui.onNodeWithText("종료").assertDoesNotExist()
+        }
+        page(1).performTouchInput { click(Offset(width * 0.8f, center.y)) }
+        page(1 + step).performTouchInput { click(Offset(width * 0.2f, center.y)) }
+        page(1)
+        pinch(true)
+        fun markerCount(bitmap: Bitmap, color: Int): Int {
+            val w = if (landscape) bitmap.width / 2 else bitmap.width
+            val pixels = IntArray(w * bitmap.height)
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, bitmap.height)
+            return pixels.count { it == color }
+        }
+        val initial = markerCount(fit, Color.RED)
+        check(initial > 0 && markerCount(capture("zoom"), Color.RED) == 0)
+        fun corner(name: String, color: Int, dx: Float, dy: Float) {
+            repeat(4) {
+                page(1).performTouchInput {
+                    val offset = Offset(width * dx * 0.32f, height * dy * 0.32f)
+                    swipe(center - offset, center + offset, 330)
+                }
+            }
+            check(markerCount(capture(name), color) > initial * 2) { "확대한 악보의 $name 모서리가 보이지 않습니다." }
+        }
+        corner("bottom-right", Color.MAGENTA, -1f, -1f)
+        corner("bottom-left", Color.GREEN, 1f, 0f)
+        corner("top-left", Color.RED, 0f, 1f)
+        corner("top-right", Color.BLUE, -1f, 0f)
+        page(1).performTouchInput { click(center) }
+        find(hasText("종료")).assertIsDisplayed()
+        page(1).performTouchInput { click(center) }
+        pinch(false)
+        check(markerCount(capture("reset"), Color.RED) == initial)
+        page(1).performTouchInput { swipeRight() }
+        page(1)
+        for (i in 1 until 7 step step) {
+            ui.onRoot().performTouchInput { swipeLeft() }
+            page(i + step)
+        }
+        ui.onRoot().performTouchInput { swipeLeft() }
+        page(7)
+        capture("last")
+        for (i in 7 downTo 2 step step) {
+            ui.onRoot().performTouchInput { swipeRight() }
+            page(i - step)
+        }
+        page(1)
+        capture("returned")
+    }
+}

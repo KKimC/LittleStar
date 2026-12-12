@@ -1,10 +1,8 @@
 package com.example.littlestar.feature.dashboard
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +58,7 @@ import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.components.StatCard
 import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.core.util.formatHoursMinutes
+import com.example.littlestar.core.util.formatPracticeTime
 import com.example.littlestar.core.util.formatMinutes
 import com.example.littlestar.core.util.isWideLayout
 import com.example.littlestar.di.LocalAppContainer
@@ -89,6 +88,7 @@ fun DashboardScreen(
     val uiState by viewModel.uiState.collectAsState()
 
     Scaffold(
+        bottomBar = { com.example.littlestar.feature.study.StudyBar() },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             PianoTopBar(title = "LittleStar", onSettings = onOpenSettings)
@@ -205,10 +205,10 @@ private fun StatsSection(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
 ) {
-    TodayPracticeCard(stats)
+    com.example.littlestar.feature.study.TodayPlan()
     StatCard(
         label = "이번 주 누적 연습 시간",
-        value = formatMinutes(stats.weeklyPracticeMinutes),
+        value = formatPracticeTime(stats.weekSeconds),
         icon = Icons.Filled.Timer,
     )
     AttendanceCard(stats.weeklyAttendance)
@@ -223,56 +223,6 @@ private fun StatsSection(
     recentSheet?.let { ContinueCard(it, onOpenSheet) }
 }
 
-@Composable
-private fun TodayPracticeCard(stats: DashboardStats) {
-    PianoCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text(
-                    text = "오늘의 연습 시간",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(Dimens.SmallSpacing))
-                Text(
-                    text = formatMinutes(stats.todayPracticeMinutes),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            Icon(
-                imageVector = Icons.Filled.Schedule,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-
-        Spacer(Modifier.height(Dimens.ItemSpacing))
-
-        LinearProgressIndicator(
-            progress = { stats.goalProgress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(8.dp)
-                .clip(CircleShape),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.primaryContainer,
-        )
-
-        Spacer(Modifier.height(Dimens.SmallSpacing))
-
-        Text(
-            text = "목표 달성률 ${(stats.goalProgress * 100).toInt()}% · 목표 ${formatMinutes(stats.goalMinutes)}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 @Composable
 private fun AttendanceCard(attendance: List<DayAttendance>) {
@@ -547,7 +497,6 @@ private fun ContinueCard(sheet: SheetMusic, onOpenSheet: (Long) -> Unit) {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun LibrarySection(
     uiState: DashboardUiState,
@@ -597,12 +546,14 @@ private fun LibrarySection(
         items(uiState.directories, key = { it.id }) { directory ->
             FilterChip(
                 selected = directory.id == uiState.selectedDirectoryId,
-                onClick = { onSelectDirectory(directory.id) },
+                onClick = {
+                    if (directory.id == uiState.selectedDirectoryId) manageTarget = directory
+                    else onSelectDirectory(directory.id)
+                },
                 label = { Text(directory.name) },
-                modifier = Modifier.combinedClickable(
-                    onClick = { onSelectDirectory(directory.id) },
-                    onLongClick = { manageTarget = directory },
-                ),
+                trailingIcon = if (directory.id == uiState.selectedDirectoryId) {
+                    { Text("⋯") }
+                } else null,
             )
         }
         item {
@@ -616,7 +567,14 @@ private fun LibrarySection(
 
     Spacer(Modifier.height(Dimens.SmallSpacing))
 
+    uiState.latest?.let { latest ->
+        com.example.littlestar.feature.library.RecentSheet(latest, onOpenSheet)
+    }
+    if (uiState.sheets.isEmpty()) {
+        Text("등록된 악보가 없습니다. 악보 스캔으로 추가해 보세요.")
+    }
     SheetList(sheets = uiState.sheets, onSheetClick = onOpenSheet)
+    Spacer(Modifier.height(80.dp))
 
     if (showAddDialog) {
         var name by rememberSaveable { mutableStateOf("") }
@@ -658,7 +616,7 @@ private fun LibrarySection(
                     TextButton(onClick = {
                         deleteTarget = target
                         manageTarget = null
-                    }) { Text("삭제") }
+                    }, enabled = uiState.directories.size > 1 && uiState.sheets.isEmpty()) { Text("삭제") }
                 }
             },
             confirmButton = {},
@@ -699,7 +657,7 @@ private fun LibrarySection(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("디렉토리 삭제") },
-            text = { Text("이 디렉토리의 모든 악보와 기록이 삭제됩니다.") },
+            text = { Text("악보가 있는 폴더는 비워야 삭제할 수 있습니다. 보관한 곡과 휴지통도 확인하세요.") },
             confirmButton = {
                 TextButton(onClick = {
                     onDeleteDirectory(target.id)

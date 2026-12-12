@@ -71,17 +71,19 @@ class RecordingFileStorage(private val context: Context) {
                     target.outputStream().use { input.copyTo(it) }
                 } ?: return@withContext null
 
-                val durationSeconds = runCatching {
-                    val retriever = MediaMetadataRetriever()
+                val retriever = MediaMetadataRetriever()
+                try {
                     retriever.setDataSource(target.absolutePath)
-                    val ms = retriever
-                        .extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                    val ms = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                         ?.toLongOrNull() ?: 0L
+                    require(ms > 0 && retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) == "yes")
+                    ImportedRecording(relative, (ms / 1000L).toInt().coerceAtLeast(1))
+                } catch (e: Exception) {
+                    target.delete()
+                    null
+                } finally {
                     retriever.release()
-                    (ms / 1000L).toInt()
-                }.getOrDefault(0)
-
-                ImportedRecording(relative, durationSeconds)
+                }
             }.getOrNull()
         }
 }
