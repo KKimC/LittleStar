@@ -50,6 +50,15 @@ interface SyncDao {
     @Query("SELECT * FROM cloud_journal WHERE kind = :kind ORDER BY at DESC")
     suspend fun rows(kind: String): List<CloudRow>
 
+    @Query("SELECT * FROM cloud_journal WHERE kind = 'base' AND id LIKE 'file.%'")
+    suspend fun receipts(): List<CloudRow>
+
+    @Query("SELECT * FROM cloud_journal WHERE kind = :kind AND dirty = 1 ORDER BY at DESC")
+    suspend fun pending(kind: String): List<CloudRow>
+
+    @Query("SELECT * FROM cloud_journal WHERE kind = 'exercises' AND song = :song")
+    suspend fun exercises(song: Long): List<CloudRow>
+
     @Query("SELECT * FROM cloud_journal WHERE kind = :kind AND id = :id")
     suspend fun row(kind: String, id: String): CloudRow?
 

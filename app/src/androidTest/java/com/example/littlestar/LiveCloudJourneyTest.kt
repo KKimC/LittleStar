@@ -105,6 +105,14 @@ class LiveCloudJourneyTest {
                 click("클라우드에 백업")
                 find(hasText("백업") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
                 find(hasText("클라우드 백업을 저장했어요.")).assertExists()
+                click("매주")
+                runBlocking {
+                    withTimeout(30000) {
+                        while (db.syncDao().rows("backups").size < 2) delay(200)
+                    }
+                }
+                click("끄기")
+                check(isolated.syncPreferences.backupInterval == 0)
                 click("저장 공간")
                 click("30일")
                 check(isolated.syncPreferences.retention == 30)
@@ -112,6 +120,8 @@ class LiveCloudJourneyTest {
             }
         } finally {
             isolated.syncPreferences.autoSyncEnabled = false
+            isolated.syncPreferences.backupInterval = 0
+            isolated.scheduleBackup()
             SyncScheduler.disablePeriodic(app)
             isolated.appScope.cancel()
             app.container = original
@@ -121,7 +131,7 @@ class LiveCloudJourneyTest {
             app.deleteDatabase(dbName)
             File(app.cacheDir, "$dbName.lck").delete()
             root.deleteRecursively()
-            for (name in listOf("pianoflow_settings", "pianoflow_sync")) app.deleteSharedPreferences("$key-$name")
+            for (name in listOf("pianoflow_settings", "pianoflow_sync", "practice_tools")) app.deleteSharedPreferences("$key-$name")
         }
     }
 }

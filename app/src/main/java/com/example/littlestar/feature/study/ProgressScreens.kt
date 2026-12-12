@@ -65,11 +65,16 @@ fun StatisticsScreen(state: StudyState) {
                 }
             }
         }
+        item { Growth(state, rows) }
         items(perSong.entries.sortedByDescending { it.value.seconds() }, key = { it.key }) { (id, records) ->
             val song = state.byId[id]
             PianoCard(Modifier.clickable(enabled = song?.plan?.trashedAt == null && song != null) { nav.open(id) }) {
                 SectionTitle(song?.title ?: "이전 곡")
                 Caption("${records.days()}일 · ${records.size}회 · ${formatPracticeTime(records.seconds())}")
+                records.groupBy { it.section to it.hand }.forEach { (area, logs) ->
+                    if (logs.count { it.bpm != null } >= 2) Caption(
+                        "${area.first ?: "전체"} · ${area.second.orEmpty()}  ${logs.tempoChange()}")
+                }
                 val bpms = records.filter { it.bpm != null }.take(10).reversed()
                 if (bpms.isNotEmpty()) {
                     Text("최근 연습 BPM", Modifier.padding(top = 10.dp))

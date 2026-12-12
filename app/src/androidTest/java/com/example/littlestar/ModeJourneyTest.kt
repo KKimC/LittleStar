@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.littlestar.domain.model.AppMode
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +42,59 @@ class ModeJourneyTest {
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         return pixels.count { it == android.graphics.Color.RED }
+    }
+
+    @Test fun draftAcrossProcessDeath() {
+        val step = InstrumentationRegistry.getArguments().getString("draftPhase")
+        assumeTrue(step == "write" || step == "recover")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val drafts = com.example.littlestar.feature.study.LessonDraftStore(app.practicePrefs)
+        check(!app.syncAuth.isSignedIn())
+        if (step == "write") check(drafts.read() == null)
+        runBlocking { app.settingsRepository.setAppMode(AppMode.PHONE) }
+        tap("레슨")
+        if (step == "write") {
+            tap("레슨 시작")
+            find(hasText("오늘의 레슨 메모") and hasSetTextAction()).performTextInput("Etude 9")
+            ui.waitUntil(5000) { drafts.read()?.note == "Etude 9" }
+            check(app.practicePrefs.edit().commit())
+        } else {
+            find(hasText("Etude 9") and hasSetTextAction()).assertExists()
+            tap("취소")
+            tap("작성 취소")
+            find(hasText("레슨 시작")).assertExists()
+            check(drafts.read() == null)
+        }
+    }
+
+    @Test fun hanonAndGrowth() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("modeJourney") == "true")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        check(!app.syncAuth.isSignedIn())
+        val original = runBlocking { app.study.state.first().routine }
+        check(original == null)
+        try {
+            for (mode in listOf(AppMode.PHONE, AppMode.TABLET)) {
+                runBlocking { app.settingsRepository.setAppMode(mode) }
+                tap("하농 루틴")
+                tap("하루 한 곡씩 순환")
+                find(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("60,1,7")
+                tap("적용")
+                find(hasContentDescription("하농 60번 연습 시작")).assertExists()
+                tap("하농 루틴")
+                tap("루틴 해제")
+                ui.waitUntil(5000) { runBlocking { app.study.state.first().routine == null } }
+                tap("통계")
+                val stats = find(hasScrollToIndexAction())
+                stats.performScrollToNode(hasText("최근 7일"))
+                find(hasText("최근 7일")).assertIsDisplayed()
+                icon("뒤로가기")
+            }
+        } finally {
+            runBlocking {
+                app.study.state.first().routine?.let { app.study.notebook.save(it, true) }
+            }
+        }
     }
 
     @Test fun compareAndRestoreSheetPhotoInBothModes() {

@@ -100,6 +100,7 @@ fun SyncSettingsCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            CloudPanel(false)
             return@PianoCard
         }
 

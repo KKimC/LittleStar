@@ -1,0 +1,71 @@
+LittleStar 2026-12-12 | Android API 37 | dedicated emulator data | Firebase Emulator Suite
+
+SHA-256 008336450EBE67A7953E23BC536DCAA134152D468F204514EB8A8284A547F353 app/build/outputs/apk/debug/app-debug.apk
+SHA-256 BBC345AB327144643FAF41D280DB9AD4ACC270F7FC58B0747C0D6C16D915A102 app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+BUILD SUCCESSFUL in 47s
+Lint 0 errors, 25 warnings
+Unit com.example.littlestar.ExampleUnitTest | passed 1
+Unit com.example.littlestar.LibraryDisplayTest | passed 2
+Unit com.example.littlestar.StudyStateTest | passed 3
+
+[final-emulator-5560.log]
+com.example.littlestar.StudyWorkflowTest:....
+com.example.littlestar.SyncRecoveryTest:............
+com.example.littlestar.SheetGesturesTest:......
+com.example.littlestar.ModeJourneyTest:...
+Time: 61.6
+OK (25 tests)
+
+[final-emulator-5562.log]
+com.example.littlestar.StudyWorkflowTest:....
+com.example.littlestar.SyncRecoveryTest:............
+com.example.littlestar.SheetGesturesTest:......
+com.example.littlestar.ModeJourneyTest:...
+Time: 63.694
+OK (25 tests)
+
+[portraitToday.txt]
+com.example.littlestar.SheetGesturesTest:......
+Time: 37.347
+OK (6 tests)
+
+[draft-write.log]
+com.example.littlestar.ModeJourneyTest:.
+Time: 3.631
+OK (1 test)
+
+[draft-recover.log]
+com.example.littlestar.ModeJourneyTest:.
+Time: 3.064
+OK (1 test)
+
+[newnative1.txt]
+com.example.littlestar.StudyExchangeTest:.
+Time: 5.827
+OK (1 test)
+
+[newnative2.txt]
+com.example.littlestar.StudyExchangeTest:.
+Time: 4.833
+OK (1 test)
+
+[newnative3.txt]
+com.example.littlestar.StudyExchangeTest:.
+Time: 3.451
+OK (1 test)
+
+[newnative4.txt]
+com.example.littlestar.StudyExchangeTest:.
+Time: 4.211
+OK (1 test)
+
+[work-PHONE.log]
+com.example.littlestar.LiveCloudJourneyTest:.
+Time: 10.274
+OK (1 test)
+
+[work-TABLET.log]
+com.example.littlestar.LiveCloudJourneyTest:.
+Time: 10.948
+OK (1 test)

@@ -11,7 +11,7 @@ internal suspend fun auditLibrary(db: PianoFlowDatabase, files: SheetFileStorage
     val songs = db.sheetMusicDao().getAllOnce().associateBy { it.id }
     val pages = db.sheetPageDao().getAllOnce()
     val links = db.syncDao().linksFor(SyncTable.PAGE.tableName).associateBy { it.localId }
-    val missingLinks = db.syncDao().rows("exercises").count { it.song !in songs } +
+    val missingLinks = db.syncDao().rows("exercises").count { it.song != 0L && it.song !in songs } +
         db.studyDao().allPlans().count { it.sheetId !in songs }
     val problems = mutableListOf<String>()
     val unique = mutableSetOf<String>()

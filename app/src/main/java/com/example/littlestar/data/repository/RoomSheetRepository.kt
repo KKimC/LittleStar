@@ -65,7 +65,7 @@ class RoomSheetRepository(
     }
 
     override suspend fun insertSheet(sheet: SheetMusic): Long =
-        sheetMusicDao.insert(sheet.toEntity())
+        sheetMusicDao.insert(sheet.toEntity()).also { changed(it, "새 악보") }
 
     override suspend fun updateLessonNote(sheetId: Long, note: String?) {
         sheetMusicDao.updateLessonNote(sheetId, note, System.currentTimeMillis())
@@ -74,13 +74,16 @@ class RoomSheetRepository(
 
     override suspend fun replacePages(sheetId: Long, pages: List<SheetPage>) {
         sheetPageDao.replaceForSheet(sheetId, pages.map { it.toEntity() })
+        changed(sheetId, "악보 교체")
     }
 
     override suspend fun replaceImage(page: SheetPage, newPath: String) =
-        sheetPageDao.replaceImage(page.id, page.sheetMusicId, page.pageOrder, page.filePath, newPath) == 1
+        (sheetPageDao.replaceImage(page.id, page.sheetMusicId, page.pageOrder, page.filePath, newPath) == 1)
+            .also { if (it) changed(page.sheetMusicId, "${page.pageOrder}쪽 교체") }
 
     override suspend fun insertPages(pages: List<SheetPage>) {
         sheetPageDao.insertAll(pages.map { it.toEntity() })
+        pages.map { it.sheetMusicId }.distinct().forEach { changed(it, "악보 추가") }
     }
 
     override suspend fun maxPageOrder(sheetId: Long): Int =

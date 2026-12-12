@@ -44,9 +44,11 @@ private fun Offset.bounded(size: IntSize, aspectRatio: Float, scale: Float): Off
 fun ZoomableBox(
     imageAspectRatio: Float,
     modifier: Modifier = Modifier,
+    initialZoom: Float = 1f,
+    onZoom: (Float) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(initialZoom.coerceIn(1f, 5f)) }
     var offset by remember { mutableStateOf(Offset.Zero) }
 
     Box(
@@ -88,6 +90,7 @@ fun ZoomableBox(
                         scale = 1f
                         offset = Offset.Zero
                     }
+                    if (transforming) onZoom(scale)
                 }
             },
     ) {

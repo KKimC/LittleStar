@@ -111,6 +111,7 @@ internal class CloudViewModel(private val app: AppContainer) : ViewModel() {
         withContext(NonCancellable) {
             library.restoreBackup(row, app.backupManager) {
                 app.syncPreferences.autoSyncEnabled = false
+                schedule(0)
             }
             app.live.refresh()
             restart.value = true

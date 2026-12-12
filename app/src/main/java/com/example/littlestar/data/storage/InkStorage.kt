@@ -19,7 +19,8 @@ import java.io.DataOutputStream
 import java.io.File
 
 /** 화면 여백을 제외한 원본 악보 영역. 서로 다른 기기에서도 같은 음표 위에 그릴 수 있다. */
-data class InkMark(val stroke: Stroke, val left: Float, val top: Float, val width: Float, val height: Float)
+data class InkMark(val stroke: Stroke, val left: Float, val top: Float, val width: Float, val height: Float,
+                   val layer: Int = 0)
 
 /**
  * 악보 페이지 위 필기 획(Stroke)을 페이지별로 저장/로드한다.
@@ -51,9 +52,11 @@ class InkStorage(private val context: Context) {
             }
             val temp = File(file.path + ".tmp")
             DataOutputStream(temp.outputStream()).use { out ->
-                out.writeInt(-2)
+                val layered = strokes.any { it.layer != 0 }
+                out.writeInt(if (layered) -3 else -2)
                 out.writeInt(strokes.size)
                 for (mark in strokes) {
+                    if (layered) out.writeInt(mark.layer)
                     val stroke = mark.stroke
                     out.writeFloat(mark.left)
                     out.writeFloat(mark.top)
@@ -86,7 +89,7 @@ class InkStorage(private val context: Context) {
             runCatching {
                 DataInputStream(file.inputStream()).use { input ->
                     val version = input.readInt()
-                    val count = if (version == -2) input.readInt() else version
+                    val count = if (version == -2 || version == -3) input.readInt() else version
                     require(count in 0..100000)
                     fun block(): ByteArray {
                         val length = input.readInt()
@@ -95,7 +98,8 @@ class InkStorage(private val context: Context) {
                     }
                     buildList {
                         repeat(count) {
-                            fun coordinate() = if (version == -2) input.readFloat() else 0f
+                            fun coordinate() = if (version == -2 || version == -3) input.readFloat() else 0f
+                            val layer = if (version == -3) input.readInt().coerceIn(0, 2) else 0
                             val left = coordinate()
                             val top = coordinate()
                             val width = coordinate()
@@ -109,7 +113,7 @@ class InkStorage(private val context: Context) {
                             val inputs = StrokeInputBatch.decode(ByteArrayInputStream(inputsBytes))
                             val family = BrushFamily.decode(ByteArrayInputStream(brushBytes))
                             val brush = Brush.createWithColorLong(family, colorLong, size, epsilon)
-                            add(InkMark(Stroke(brush, inputs), left, top, width, height))
+                            add(InkMark(Stroke(brush, inputs), left, top, width, height, layer))
                         }
                     }
                 }

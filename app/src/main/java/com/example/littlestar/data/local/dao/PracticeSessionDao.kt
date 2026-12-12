@@ -35,6 +35,9 @@ interface PracticeSessionDao {
     @Query("SELECT sheetMusicId FROM practice_session WHERE id = :id")
     suspend fun songId(id: Long): Long?
 
+    @Query("SELECT * FROM practice_session WHERE id = :id")
+    suspend fun getById(id: Long): PracticeSessionEntity?
+
     @Query("DELETE FROM practice_session WHERE id = :id")
     suspend fun deleteById(id: Long)
 

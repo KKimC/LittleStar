@@ -67,6 +67,22 @@ class SyncRecoveryTest {
         temp.deleteRecursively()
     }
 
+    @Test fun songPurgeAlsoRemovesExercisePayload() = runBlocking {
+        val song = phone.add()
+        val notes = com.example.littlestar.data.repository.PracticeNotebook(phone.db) {}
+        notes.save(com.example.littlestar.domain.model.Exercise(song,
+            com.example.littlestar.domain.model.EntryType.QUESTION, "finger position"))
+        phone.sync()
+        tablet.sync()
+        check(tablet.db.syncDao().rows("exercises").size == 1)
+        phone.db.sheetMusicDao().deleteById(song)
+        phone.sync()
+        val deleted = remote.pull("exercises", 0L).single()
+        check(deleted.deletedAt != null && deleted.fields["payload"] == "{}")
+        tablet.sync()
+        check(tablet.db.syncDao().rows("exercises").isEmpty())
+    }
+
     @Test fun duplicatePagesShareOneUploadAndAuditFlagsDamage() = runBlocking {
         phone.replace(phone.add(), "same")
         phone.replace(phone.add(2L), "same")

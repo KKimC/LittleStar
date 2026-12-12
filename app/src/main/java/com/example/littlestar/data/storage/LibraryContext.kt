@@ -21,6 +21,7 @@ internal class LibraryContext(base: Context, private val key: String) : ContextW
         private fun hash(uid: String) = MessageDigest.getInstance("SHA-256").digest(uid.toByteArray())
             .joinToString("") { "%02x".format(it) }
 
+        @android.annotation.SuppressLint("UseKtx") // 기본 보관함 연결은 디스크 기록의 성공 여부까지 확인한다.
         fun select(context: Context, uid: String?): Context {
             val prefs = context.getSharedPreferences("library_index", Context.MODE_PRIVATE)
             val owner = prefs.getString("primary", null) ?: run {
@@ -34,7 +35,7 @@ internal class LibraryContext(base: Context, private val key: String) : ContextW
                             if (it.moveToFirst()) it.getString(0).removePrefix("owner.") else null
                         }
                     }
-                }.getOrElse { return LibraryContext(context, "locked") }
+                }.getOrElse { return LibraryContext(context, uid?.let(::hash) ?: "guest") }
                 hash(legacy ?: uid ?: return context).also {
                     check(prefs.edit().putString("primary", it).commit())
                 }

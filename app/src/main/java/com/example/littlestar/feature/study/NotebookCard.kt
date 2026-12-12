@@ -24,7 +24,7 @@ internal fun NotebookCard(state: StudyState, song: StudySong, vm: StudyViewModel
     LaunchedEffect(active) {
         if (selected[song.id] != active) vm.select(song.id, active)
     }
-    Row(Modifier.horizontalScroll(rememberScrollState())) {
+    FlowRow(Modifier.fillMaxWidth()) {
         TextButton({ expand = !expand }) { Text("구간 ${tasks.count { it.done }}/${tasks.size} · 연습 기록") }
         TextButton({ editor = "new" }) { Text("구간 추가") }
         TextButton({ editor = "ask" }) { Text("레슨 질문") }
@@ -43,7 +43,7 @@ internal fun NotebookCard(state: StudyState, song: StudySong, vm: StudyViewModel
                     Caption("누적 ${formatPracticeTime(logs.sumOf { it.seconds.toLong() })} · 성공 ${logs.sumOf { it.outcome.success }}회")
                 }
             }
-            Row(Modifier.horizontalScroll(rememberScrollState())) {
+            FlowRow(Modifier.fillMaxWidth()) {
                 TextButton({ vm.select(song.id, if (active == task) null else task) }, enabled = !running) {
                     Text(if (active == task) "구간 해제" else "구간 선택")
                 }
@@ -82,8 +82,9 @@ private fun ExerciseEditor(song: StudySong, old: Exercise?, ask: Boolean, close:
     var goal by rememberSaveable { mutableStateOf(old?.goal?.toString() ?: "3") }
     var page by rememberSaveable { mutableStateOf(old?.page?.toString() ?: "1") }
     var delete by rememberSaveable { mutableStateOf(false) }
-    val valid = title.isNotBlank() && (ask || ((bpm.isBlank() || bpm.toIntOrNull() in 20..300) &&
-        goal.toIntOrNull() in 1..999 && page.toIntOrNull() in 1..song.pages.takeIf { it > 0 }.let { it ?: 999 }))
+    val maxPage = if (song.pages > 0) song.pages else 999
+    val valid = title.isNotBlank() && (ask || ((bpm.isBlank() || bpm.toIntOrNull() in 30..240) &&
+        goal.toIntOrNull() in 1..999 && page.toIntOrNull() in 1..maxPage))
     AlertDialog(onDismissRequest = close, title = { Text(if (ask) "선생님께 여쭤볼 질문" else "구간 과제") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -93,7 +94,7 @@ private fun ExerciseEditor(song: StudySong, old: Exercise?, ask: Boolean, close:
                     NumberBox("시작 쪽", page) { page = it }
                     NumberBox("목표 BPM · 선택", bpm) { bpm = it }
                     NumberBox("목표 횟수", goal) { goal = it }
-                    if (song.pages > 0) Caption("악보 1~${song.pages}쪽 · BPM 20~300")
+                    if (song.pages > 0) Caption("악보 1~${song.pages}쪽 · BPM 30~240")
                 }
                 if (old != null) TextButton({ if (delete) save(old, true) else delete = true }) {
                     Text(if (delete) "기록은 유지하고 과제 삭제 확인" else "과제 삭제")

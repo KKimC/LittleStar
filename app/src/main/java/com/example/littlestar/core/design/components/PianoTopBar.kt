@@ -25,6 +25,7 @@ fun PianoTopBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     onSettings: (() -> Unit)? = null,
+    action: (@Composable () -> Unit)? = null,
 ) {
     CenterAlignedTopAppBar(
         title = {
@@ -46,6 +47,7 @@ fun PianoTopBar(
             }
         },
         actions = {
+            action?.invoke()
             if (onSettings != null) {
                 IconButton(onClick = onSettings) {
                     Icon(

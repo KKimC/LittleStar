@@ -10,6 +10,7 @@ internal class TransferQueue(
     private val pending: Set<Long>,
     private val full: Boolean,
 ) {
+    private var receipts: Map<String, CloudRow>? = null
     private val uploaded = mutableSetOf<String>()
 
     suspend fun sendImage(store: SyncStore, path: String, file: File) {
@@ -20,7 +21,8 @@ internal class TransferQueue(
         val key = "file.$kind.$id"
         fun signature() = "${file.name}|${file.length()}|${file.lastModified()}"
         val stamp = signature()
-        val cached = dao.row("base", key)
+        val index = receipts ?: dao.receipts().associateBy { it.id }.also { receipts = it }
+        val cached = index[key]
         if (!full && song !in pending && cached?.song == song && cached.payload.substringBeforeLast('|') == stamp) {
             return cached.payload.substringAfterLast('|')
         }

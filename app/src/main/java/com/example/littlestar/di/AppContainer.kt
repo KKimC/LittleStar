@@ -57,10 +57,10 @@ class AppContainer(
     val sheetRepository: SheetRepository =
         RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao(), ::recordChange)
     val practiceRepository: PracticeRepository =
-        RoomPracticeRepository(database.practiceSessionDao(), ::recordChange)
+        RoomPracticeRepository(database.practiceSessionDao(), { id -> study.deleteSession(id) }, ::recordChange)
     val recordingRepository: RecordingRepository =
         RoomRecordingRepository(database.recordingDao(), ::recordChange)
-    val study = StudyRepository(
+    val study: StudyRepository = StudyRepository(
         database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), ::syncSoonIfEnabled,
     )
     val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(userData, study)

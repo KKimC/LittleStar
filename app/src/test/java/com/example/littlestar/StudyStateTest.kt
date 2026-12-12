@@ -26,6 +26,17 @@ class StudyStateTest {
         assertEquals(0, complete.copy(today = today.localDay().plusDays(1)).completedCount)
     }
 
+    @Test fun reviewsUseLastPracticeAndNeverIncludeTrashOrTodaysWork() {
+        val passed = song(1, 1).let { it.copy(plan = it.plan.copy(stage = Stage.PASS)) }
+        val state = StudyState(listOf(passed), listOf(session(1, 60)), today = today.localDay().plusDays(7))
+        assertEquals(1L, state.reviews().single().song.id)
+        assertTrue(state.copy(today = today.localDay()).reviews().isEmpty())
+        assertTrue(state.copy(songs = listOf(passed.copy(plan = passed.plan.copy(trashedAt = today)))).reviews().isEmpty())
+        val difficult = Exercise(1, EntryType.RESULT, "9마디", at = today, outcome = Outcome(failed = 2))
+        val tomorrow = state.copy(today = today.localDay().plusDays(1), exercises = listOf(difficult))
+        assertTrue(tomorrow.reviews().single().reason.contains("9마디"))
+    }
+
     @Test fun endOfBookDoesNotSuggestAFictitiousExercise() {
         val book = StudyState(listOf(song(29, 29), song(30, 30), song(31, 31)).map {
             it.copy(plan = it.plan.copy(stage = Stage.NEW))

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.map
 
 class RoomPracticeRepository(
     private val practiceSessionDao: PracticeSessionDao,
+    private val removeSession: (suspend (Long) -> Unit)? = null,
     private val changed: suspend (Long, String) -> Unit = { _, _ -> },
 ) : PracticeRepository {
 
@@ -28,6 +29,7 @@ class RoomPracticeRepository(
         practiceSessionDao.update(session.toEntity())
 
     override suspend fun deleteSession(sessionId: Long) {
+        if (removeSession != null) return removeSession.invoke(sessionId)
         val song = practiceSessionDao.songId(sessionId)
         practiceSessionDao.deleteById(sessionId)
         if (song != null) changed(song, "연습 기록 삭제")

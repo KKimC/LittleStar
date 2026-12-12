@@ -47,8 +47,14 @@ class StudyRepository(
         val visible = songs.filterNot { it.sheet.legacyCzerny() && it.pages == 0 && it.id !in used &&
             it.sheet.lessonNote.isNullOrBlank() && it.plan.updatedAt == 0L }
         StudyState(visible, sessions.filter { it.status == PracticeSessionStatus.COMPLETED }, history, goal, audio)
-    } .combine(clock) { state, day -> state.copy(today = day) }
-        .combine(notebook.entries) { state, entries -> state.copy(exercises = entries) }.flowOn(Dispatchers.Default)
+    }.combine(clock) { state, day -> state.copy(today = day) }
+        .combine(notebook.entries) { state, entries ->
+            val sessions = state.sessions.map { it.sheetMusicId to it.startedAt }.toSet()
+            state.copy(exercises = entries.filter { e ->
+                (e.song == 0L || e.song in state.byId) &&
+                    (e.type != EntryType.RESULT || (e.song to e.at) in sessions)
+            })
+        }.flowOn(Dispatchers.Default)
 
     suspend fun get(id: Long): Plan = dao.plan(id)?.plan ?: requireNotNull(sheets.getSheet(id)).defaultPlan()
 
@@ -89,6 +95,24 @@ class StudyRepository(
                     assignment = line.assignment))
                 LessonItemRow(key, i, line.sheetId, line.title, line.stage, line.feedback, line.assignment)
             })
+        }
+        changed()
+    }
+
+    suspend fun deleteSession(id: Long) {
+        db.withTransaction {
+            val session = db.practiceSessionDao().getById(id) ?: return@withTransaction
+            val song = session.sheetMusicId
+            val sync = db.syncDao()
+            for (row in sync.exercises(song)) {
+                val data = org.json.JSONObject(row.payload)
+                if (data.optString("type") == EntryType.RESULT.name && data.optLong("date") == session.startedAt) {
+                    sync.save(row.copy(dirty = true, at = System.currentTimeMillis(),
+                        payload = data.put("removed", true).toString()))
+                }
+            }
+            db.practiceSessionDao().deleteById(id)
+            db.queue(song, "연습 기록 삭제")
         }
         changed()
     }

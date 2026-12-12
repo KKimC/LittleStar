@@ -186,7 +186,7 @@ class SyncEngine(
             }
         }
         val existing = rows.map { it.id }.toSet()
-        for (id in links.keys - existing) dao.forgetExercises(id)
+        for (id in links.keys - existing) if (only == null || only == id) cloud.removeExercises(id)
         count += pushTombstones(SyncTable.SHEET, links, existing, now)
         return count
     }

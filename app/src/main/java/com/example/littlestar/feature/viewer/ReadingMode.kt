@@ -1,5 +1,6 @@
 package com.example.littlestar.feature.viewer
 
+import androidx.core.content.edit
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -52,7 +53,8 @@ internal fun ContinuousPages(pages: List<SheetPage>, list: LazyListState, toggle
             Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(MaterialTheme.colorScheme.surface)
                 .clickable(onClickLabel = "도구 표시 전환", onClick = { toggle(index) }), contentAlignment = Alignment.Center) {
                 if (image == null) Text(if (loading) "이미지 확인 중" else "${index+1}쪽을 열지 못했습니다")
-                else ZoomableBox(ratio) {
+                else ZoomableBox(ratio, initialZoom = app.practicePrefs.getFloat("zoom.${page.sheetMusicId}", 1f),
+                    onZoom = { app.practicePrefs.edit { putFloat("zoom.${page.sheetMusicId}", it) } }) {
                     Image(image.asImageBitmap(), "악보 ${index+1}쪽", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     SavedInk(page.sheetMusicId, page.pageOrder, ratio, page.filePath)
                 }

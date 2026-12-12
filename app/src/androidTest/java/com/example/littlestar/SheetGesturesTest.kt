@@ -195,6 +195,105 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun bookmarksLoopPedalAndScroll() = withScore(AppMode.PHONE) { title ->
+        find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
+        fun tap(label: String) {
+            val node = find(hasText(label) and hasClickAction())
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.performClick()
+        }
+        tap("전체 화면 악보 보기")
+        page(1).performTouchInput { click(center) }
+        tap("시작")
+        tap("보기 방식")
+        tap("한 쪽씩")
+        tap("악보 도구")
+        find(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("Bar 8")
+        tap("현재 쪽 저장")
+        find(hasText("1쪽 · Bar 8")).assertExists()
+        tap("필기층")
+        ui.onAllNodesWithText("선택").onLast().performClick()
+        tap("넘김")
+        ui.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))[1].performTextReplacement("2")
+        tap("반복 시작")
+        fun pedal(code: Int) {
+            ui.waitForIdle()
+            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(code)
+        }
+        pedal(android.view.KeyEvent.KEYCODE_PAGE_DOWN)
+        page(2)
+        pedal(android.view.KeyEvent.KEYCODE_PAGE_DOWN)
+        page(1)
+        pedal(android.view.KeyEvent.KEYCODE_PAGE_UP)
+        page(2)
+        tap("악보 도구")
+        tap("1쪽 · Bar 8")
+        page(1)
+        tap("악보 도구")
+        tap("넘김")
+        tap("반복 해제")
+        tap("악보 도구")
+        tap("넘김")
+        tap("자동 스크롤 시작")
+        val first = page(1).fetchSemanticsNode().positionInRoot.y
+        ui.waitUntil(6000) { page(1).fetchSemanticsNode().positionInRoot.y < first - 12f }
+        if (args.getString("captureScore") == "true") capture("scrolling")
+        ui.onRoot().performTouchInput { click(center) }
+        tap("악보 도구")
+        tap("쪽 편집")
+        tap("자동 여백 제거")
+        tap("90° 회전")
+        find(hasContentDescription("편집 미리보기")).assertExists()
+        tap("이 쪽에 적용")
+        page(1)
+        val container = (ui.activity.application as PianoFlowApplication).container
+        ui.waitUntil(6000) {
+            runBlocking {
+                val song = container.study.state.first().songs.single { it.title == title }
+                container.cloud.rows.first().any { it.song == song.id && it.kind == "pageVersions" }
+            }
+        }
+        tap("종료")
+    }
+
+    @Test fun taskFromPhoneToTimer() = withScore(AppMode.PHONE) { title ->
+        val app = (ui.activity.application as PianoFlowApplication).container
+        find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
+        fun tap(text: String) {
+            val node = find(hasText(text) and hasClickAction())
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.performClick()
+        }
+        find(hasText("구간 추가") and hasClickAction()).performScrollTo().assertIsDisplayed().performClick()
+        val fields = ui.onAllNodes(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        ui.waitUntil(5000) { fields.fetchSemanticsNodes().size == 4 }
+        fields[0].performTextInput("Bars 9-16")
+        tap("오른손")
+        fields[1].performTextReplacement("3")
+        tap("저장")
+        tap("구간 선택")
+        find(hasText("선택한 구간", substring = true)).assertExists()
+        tap("시작")
+        tap("성공 0 +")
+        tap("실패 0 +")
+        if (args.getString("captureScore") == "true") capture("practice")
+        tap("휴식")
+        tap("연습 재개")
+        tap("실제 기록")
+        tap("어려움")
+        tap("확인")
+        tap("종료")
+        ui.waitUntil(6000) {
+            val state = runBlocking { app.study.state.first() }
+            val song = state.songs.single { it.title == title }
+            state.exercises.any { it.song == song.id && it.outcome.count == 2 && it.outcome.difficult &&
+                it.title == "Bars 9-16" && it.hand == "오른손" && it.goal == 3 }
+        }
+        if (args.getString("captureScore") == "true") capture("record")
+        tap("3쪽 열기")
+        page(3)
+    }
+
     @Test fun zoomPanThenTurn() = withScore(AppMode.TABLET) { title ->
         val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val step = if (landscape) 2 else 1

@@ -25,7 +25,7 @@ internal fun RecordControls(clock: PracticeClock) {
     }
     if (!details) return
     var tempo by rememberSaveable { mutableStateOf(result.bpm?.toString().orEmpty()) }
-    val valid = tempo.isBlank() || tempo.toIntOrNull() in 20..300
+    val valid = tempo.isBlank() || tempo.toIntOrNull() in 30..240
     AlertDialog(onDismissRequest = { details = false }, title = { Text("이번 연습") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -38,11 +38,11 @@ internal fun RecordControls(clock: PracticeClock) {
                     Text("실패 ${result.failed}회  −1")
                 }
                 OutlinedTextField(tempo, { tempo = it.filter(Char::isDigit).take(3) },
-                    label = { Text("실제 BPM · 비우면 사용한 메트로놈 값") }, isError = !valid, singleLine = true)
+                    label = { Text("실제 BPM · 30~240") }, isError = !valid, singleLine = true)
                 Choices(listOf("", "쉬움", "보통", "어려움"), result.difficulty, { it.ifEmpty { "미정" } }) {
                     clock.record.value = result.copy(difficulty = it)
                 }
-                Caption("휴식 시간을 제외하고 연습 종료 시 저장해요.")
+                Caption("BPM을 비우면 사용한 메트로놈 값이 기록돼요. 휴식은 연습 시간에서 빼요.")
             }
         }, confirmButton = { TextButton({
             clock.record.value = result.copy(bpm = tempo.toIntOrNull())

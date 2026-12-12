@@ -1,5 +1,6 @@
 package com.example.littlestar.feature.study
 
+import androidx.core.content.edit
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -60,7 +61,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
         if (filter == "휴지통") {
             Choices(listOf(30, 90, 180, 365), days, { "${it}일" }) {
                 days = it
-                app.practicePrefs.edit().putInt("trash_days", it).apply()
+                app.practicePrefs.edit { putInt("trash_days", it) }
             }
             Caption("기간이 지난 곡도 직접 삭제하기 전까지 복원할 수 있어요.")
             TextButton({ empty = true }, enabled = expired.isNotEmpty()) { Text("기간 지난 ${expired.size}곡 정리") }
@@ -107,7 +108,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     edit?.let { state.byId[it] }?.let { song ->
         PlanDialog(song, { edit = null }) { updated -> vm.change(song) { updated }; edit = null }
     }
-    if (empty) AlertDialog(onDismissRequest = { empty = false }, title = { Text("$days 일 지난 곡 영구 삭제") },
+    if (empty) AlertDialog(onDismissRequest = { empty = false }, title = { Text("${days}일 지난 곡 영구 삭제") },
         text = { Text("검색과 관계없이 휴지통의 ${expired.size}곡과 모든 연습 기록이 사라져요. 되돌릴 수 없어요.") },
         confirmButton = { TextButton({ expired.forEach { vm.purge(it.id) }; empty = false }) { Text("영구 삭제") } },
         dismissButton = { TextButton({ empty = false }) { Text("취소") } })

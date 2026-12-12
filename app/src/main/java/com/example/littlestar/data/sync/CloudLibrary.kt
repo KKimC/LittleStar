@@ -83,6 +83,7 @@ class CloudLibrary internal constructor(
                 val id = if (kind == "practicePosition") song.toString() else record.remoteId
                 val old = dao.row(kind, id)
                 if (record.deletedAt != null) {
+                    if (kind == "exercises" && old?.dirty == true && !old.json().optBoolean("removed")) continue
                     if (kind == "pageVersions") history.archive(id).delete()
                     dao.drop(kind, id)
                     continue
@@ -109,11 +110,18 @@ class CloudLibrary internal constructor(
         return count
     }
 
+    /** 곡 영구 삭제 후에는 과제의 제목과 결과도 서버에 남기지 않는다. */
+    internal suspend fun removeExercises(song: Long) = db.withTransaction {
+        for (row in dao.exercises(song)) {
+            dao.save(row.copy(payload = JSONObject().put("removed", true).toString(), dirty = true, at = now()))
+        }
+    }
+
     internal suspend fun publish(uid: String, only: Long?, removalsOnly: Boolean = false): Int {
         var count = 0
         for (kind in listOf("exercises", "practicePosition", "conflicts", "pageVersions", "backups")) {
-            for (row in dao.rows(kind)) {
-                if (!row.dirty || (only != null && row.song != only)) continue
+            for (row in dao.pending(kind)) {
+                if (only != null && row.song != only) continue
                 val remote = dao.linkForLocal(SyncTable.SHEET.tableName, row.song)?.remoteId
                 val info = row.json()
                 val remove = info.optBoolean("removed")
@@ -138,8 +146,9 @@ class CloudLibrary internal constructor(
                     info.remove("page")
                     dao.linkForLocal(SyncTable.PAGE.tableName, pageId)?.remoteId
                 } else null
+                val payload = if (kind == "exercises" && remove) "{}" else info.toString()
                 store.upsert(kind, id, mapOf("song" to remote, "page" to page, "at" to row.at,
-                    "updatedAt" to now(), "payload" to info.toString(), "deletedAt" to if (remove) now() else null))
+                    "updatedAt" to now(), "payload" to payload, "deletedAt" to if (remove) now() else null))
                 if (remove) {
                     if (kind == "pageVersions") history.archive(id).delete()
                     dao.drop(kind, id)

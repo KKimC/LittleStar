@@ -123,7 +123,7 @@ class StudyExchangeTest {
                     val samples = MutableStrokeInputBatch()
                         .add(InputToolType.STYLUS, 20f, 55f, 0L)
                         .add(InputToolType.STYLUS, 80f, 35f, 35L)
-                    InkStorage(ctx).saveStrokes(id, 2, listOf(InkMark(Stroke(pen, samples), 0f, 0f, 200f, 300f)))
+                    InkStorage(ctx).saveStrokes(id, 2, listOf(InkMark(Stroke(pen, samples), 0f, 0f, 200f, 300f, layer = 2)))
                 }
                 if (step == 1) cloud.position(id, 1)
                 if (step == 3) {
@@ -192,7 +192,7 @@ class StudyExchangeTest {
                 }
                 check(ink.exists())
                 val mark = InkStorage(ctx).loadStrokes(id, 2).single()
-                check(mark.width == 200f && mark.height == 300f && mark.stroke.inputs.size == 2)
+                check(mark.layer == 2 && mark.width == 200f && mark.height == 300f && mark.stroke.inputs.size == 2)
                 if (step == 3) {
                     cloud.backup(backup)
                     check(db.syncDao().rows("backups").size == 1)

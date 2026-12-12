@@ -150,7 +150,7 @@ class BackupManager(
         val sheetsDir = File(context.filesDir, folder)
         if (!sheetsDir.exists()) return
         sheetsDir.walkTopDown()
-            .filter { it.isFile }
+            .filter { it.isFile && it.extension !in setOf("tmp", "part", "incoming") }
             .forEach { file ->
                 val relative = file.relativeTo(context.filesDir).path.replace(File.separatorChar, '/')
                 zip.putNextEntry(ZipEntry(relative))

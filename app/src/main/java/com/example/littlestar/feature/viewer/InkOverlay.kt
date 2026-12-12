@@ -49,6 +49,7 @@ fun InkOverlay(
     saveScope: CoroutineScope,
     modifier: Modifier = Modifier,
 ) {
+    val layers = LocalLayers.current
     val finishedStrokes = remember(sheetId, pageOrder) { mutableStateListOf<InkMark>() }
     val app = LocalAppContainer.current
     var viewport by remember { mutableStateOf(IntSize.Zero) }
@@ -74,10 +75,11 @@ fun InkOverlay(
     // 화면이 다시 구성될 때 이전 페이지의 지우기/실행 취소 명령을 재실행하지 않는다.
     LaunchedEffect(clearSignal, undoSignal) {
         if (loaded && lastClear != clearSignal) {
-            finishedStrokes.clear()
+            finishedStrokes.removeAll { it.layer == layers.active }
             save()
         } else if (loaded && lastUndo != undoSignal && finishedStrokes.isNotEmpty()) {
-            finishedStrokes.removeAt(finishedStrokes.lastIndex)
+            val last = finishedStrokes.indexOfLast { it.layer == layers.active }
+            if (last >= 0) finishedStrokes.removeAt(last)
             save()
         }
         lastClear = clearSignal
@@ -87,7 +89,7 @@ fun InkOverlay(
     if (!loaded) return
     Box(modifier = modifier.onSizeChanged { viewport = it }) {
         // key()로 브러시 설정이 바뀌면 InProgressStrokes를 재생성해 새 브러시가 즉시 반영되게 한다.
-        key(brushType, color, size) {
+        key(brushType, color, size, layers.active) {
             val family = when (brushType) {
                 InkBrushType.PEN -> StockBrushes.pressurePen()
                 InkBrushType.MARKER -> StockBrushes.marker()
@@ -110,7 +112,7 @@ fun InkOverlay(
                     val w = minOf(viewport.width.toFloat(), viewport.height * aspect)
                     val h = w / aspect
                     finishedStrokes.addAll(strokes.map {
-                        InkMark(it, (viewport.width - w) / 2, (viewport.height - h) / 2, w, h)
+                        InkMark(it, (viewport.width - w) / 2, (viewport.height - h) / 2, w, h, layers.active)
                     })
                     save()
                 },
@@ -130,6 +132,7 @@ internal fun SavedInk(sheetId: Long, pageOrder: Int, aspect: Float, source: Stri
 
 @Composable
 private fun DrawInk(marks: List<InkMark>, aspect: Float) {
+    val layers = LocalLayers.current
     val renderer = remember { CanvasStrokeRenderer.create() }
     val matrix = remember { Matrix() }
     Canvas(Modifier.fillMaxSize()) {
@@ -137,6 +140,7 @@ private fun DrawInk(marks: List<InkMark>, aspect: Float) {
         val height = width / aspect
         drawIntoCanvas { canvas ->
             marks.forEach { mark ->
+                if (!layers.visible(mark.layer)) return@forEach
                 matrix.reset()
                 if (mark.width > 0f && mark.height > 0f) {
                     matrix.setScale(width / mark.width, height / mark.height)

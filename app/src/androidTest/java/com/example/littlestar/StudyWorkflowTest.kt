@@ -27,6 +27,83 @@ class StudyWorkflowTest {
 
     @After fun close() = db.close()
 
+    @Test fun timedTasksExcludeRestAndKeepActualCountOptional() = runBlocking {
+        SeedData.seed(db)
+        val song = 1L
+        study.change(song) { it.copy(repetitions = 7, targetBpm = 110) }
+        val clock = com.example.littlestar.feature.practice.PracticeClock(song, RoomPracticeRepository(db.practiceSessionDao()),
+            this, study, { null }) { _, _ -> }
+        clock.start()
+        clock.stop()
+        check(study.state.first().sessions.single().repetitions == null)
+        val task = Exercise(song, EntryType.TASK, "9~16마디", goal = 3, targetBpm = 92, hand = "왼손")
+        study.notebook.save(task)
+        study.notebook.select(song, task)
+        clock.start()
+        clock.toggleRest()
+        kotlinx.coroutines.delay(1200)
+        clock.toggleRest()
+        clock.record.value = Outcome(2, 1, "어려움", bpm = 85)
+        clock.stop()
+        val state = study.state.first()
+        val log = state.exercises.single { it.task == task.id }
+        check(log.actual == 85 && log.targetBpm == 92 && log.outcome.count == 3)
+        check(log.seconds == 0 && log.outcome.restSeconds >= 1)
+        check(state.sessions.single { it.section == task.title }.hand == "왼손")
+        val removed = state.sessions.single { it.section == task.title }
+        study.deleteSession(removed.id)
+        check(study.state.first().exercises.none { it.task == task.id })
+        val routine = Exercise(0, EntryType.HANON, "60,3,5", done = true, id = "hanon")
+        study.notebook.save(routine)
+        check(study.state.first().current.single().plan.number == 60)
+        check(routine.hanonToday(routine.at.localDay().plusDays(4)) == listOf(3))
+        check(routine.copy(done = false).hanonToday(state.today).size == 3)
+    }
+
+    @Test fun accountSpecificFilesPreferencesAndRoom() = runBlocking {
+        val app = InstrumentationRegistry.getInstrumentation().targetContext
+        val key = java.util.UUID.randomUUID().toString()
+        val temp = java.io.File(app.cacheDir, key).apply { mkdirs() }
+        val prefs = mutableSetOf<String>()
+        val base = object : android.content.ContextWrapper(app) {
+            override fun getFilesDir() = temp
+            override fun getExternalFilesDir(type: String?) = temp
+            override fun getDatabasePath(name: String) = temp.resolve(name)
+            override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+                val local = "$key-$name"
+                prefs += local
+                return app.getSharedPreferences(local, mode)
+            }
+        }
+        fun select(uid: String?) = com.example.littlestar.data.storage.LibraryContext.select(base, uid)
+        try {
+            check(select(null) === base)
+            val a = select("a")
+            val b = select("b")
+            val guest = select(null)
+            for ((index, context) in listOf(a, b, guest).withIndex()) {
+                val db = Room.databaseBuilder(context, PianoFlowDatabase::class.java,
+                    context.getDatabasePath("pianoflow.db").absolutePath).build()
+                try {
+                    check(db.syncDao().owner() == null)
+                    db.syncDao().setState(com.example.littlestar.data.local.entity.SyncStateEntity("owner.$index", 1))
+                } finally { db.close() }
+                context.filesDir.resolve("song").writeText(index.toString())
+                context.getSharedPreferences("practice_tools", 0).edit().putInt("test", index).apply()
+            }
+            for ((index, context) in listOf(select("a"), select("b"), select(null)).withIndex()) {
+                check(context.filesDir.resolve("song").readText() == index.toString())
+                check(context.getSharedPreferences("practice_tools", 0).getInt("test", -1) == index)
+                val db = Room.databaseBuilder(context, PianoFlowDatabase::class.java,
+                    context.getDatabasePath("pianoflow.db").absolutePath).build()
+                try { check(db.syncDao().owner() == "owner.$index") } finally { db.close() }
+            }
+        } finally {
+            prefs.forEach { app.deleteSharedPreferences(it) }
+            temp.deleteRecursively()
+        }
+    }
+
     @Test fun onlyThirtyEtudesButKeepPriorWork() = runBlocking {
         SeedData.seed(db)
         val dao = db.sheetMusicDao()

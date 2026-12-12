@@ -1,5 +1,6 @@
 package com.example.littlestar.feature.study
 
+import androidx.core.content.edit
 import android.content.SharedPreferences
 import com.example.littlestar.domain.model.*
 import java.time.LocalDate
@@ -16,7 +17,7 @@ internal class LessonDraftStore(private val prefs: SharedPreferences) {
             JSONObject().put("started", d.started).put("date", d.day.toEpochDay()).put("next", d.next?.toEpochDay())
                 .put("note", d.note).put("lines", lines).toString()
         }
-        prefs.edit().putString("lesson_draft", value).apply()
+        prefs.edit { putString("lesson_draft", value) }
     }
 
     fun read(): LessonDraft? = runCatching {
