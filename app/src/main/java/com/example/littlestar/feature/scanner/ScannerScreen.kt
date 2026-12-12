@@ -61,6 +61,7 @@ fun ScannerScreen(
     replaceSheetId: Long? = null,
     appendSheetId: Long? = null,
     replacePageId: Long? = null,
+    sharedPdf: android.net.Uri? = null,
 ) {
     val container = LocalAppContainer.current
     val viewModel: ScannerViewModel = viewModel {
@@ -72,6 +73,8 @@ fun ScannerScreen(
             replaceSheetId,
             appendSheetId,
             replacePageId,
+            container.scorePdf,
+            container.scoreInbox,
         )
     }
     val uiState by viewModel.uiState.collectAsState()
@@ -103,6 +106,13 @@ fun ScannerScreen(
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         viewModel.addImages(uris.size) { SheetImages.read(app, uris[it]) }
+    }
+
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.addPdf(uri)
+    }
+    LaunchedEffect(sharedPdf) {
+        if (sharedPdf != null) viewModel.addPdf(sharedPdf, shared = true)
     }
 
     val launcher = rememberLauncherForActivityResult(
@@ -168,7 +178,10 @@ fun ScannerScreen(
                 .padding(Dimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.ItemSpacing),
         ) {
-            if (uiState.isReading) CircularProgressIndicator()
+            if (uiState.isReading) {
+                CircularProgressIndicator()
+                Text("악보를 불러오는 중이에요.")
+            }
             (uiState.error ?: errorMessage)?.let { message ->
                 Text(
                     text = message,
@@ -196,7 +209,7 @@ fun ScannerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "카메라로 악보를 스캔해 페이지를 등록하세요.",
+                        text = "촬영한 사진이나 Dots가 정리한 PDF를 악보로 등록하세요.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -211,6 +224,11 @@ fun ScannerScreen(
                     }) {
                         Text("갤러리/파일에서 선택")
                     }
+                    OutlinedButton(enabled = !busy, onClick = { pdfPicker.launch(arrayOf("application/pdf")) }) {
+                        Text("PDF 악보 가져오기")
+                    }
+                    Text(if (single) "교체할 한 쪽만 담은 PDF를 선택하세요." else "한 파일 최대 20쪽 · 40MB",
+                        style = MaterialTheme.typography.bodySmall)
                 }
             } else {
                 uiState.pages.forEachIndexed { index, bytes ->
@@ -246,7 +264,15 @@ fun ScannerScreen(
                 }
             }
 
-            if (!viewModel.isReplaceMode && !viewModel.isAppendMode) {
+            if (uiState.emptySlot != null) {
+                val number = com.example.littlestar.domain.model.condensedNumber(uiState.title)
+                Text(uiState.title)
+                FilterChip(selected = uiState.fillSlot, enabled = !busy,
+                    onClick = { viewModel.useSlot(!uiState.fillSlot) },
+                    label = { Text("간추린 체르니 ${number}번 빈 악보에 등록") })
+                if (uiState.fillSlot) Text("기존 진도와 숙제가 유지돼요. 선택을 해제하면 새 악보로 저장해요.")
+            }
+            if (!viewModel.isReplaceMode && !viewModel.isAppendMode && !uiState.fillSlot) {
                 OutlinedTextField(
                     value = uiState.title,
                     onValueChange = viewModel::updateTitle,
@@ -287,7 +313,7 @@ fun ScannerScreen(
 
             Button(
                 onClick = { if (viewModel.isReplaceMode && !single) confirmAll = true else viewModel.save() },
-                enabled = if (viewModel.isReplaceMode || viewModel.isAppendMode) {
+                enabled = if (viewModel.isReplaceMode || viewModel.isAppendMode || uiState.fillSlot) {
                     !busy && uiState.pages.isNotEmpty()
                 } else {
                     uiState.selectedDirectoryId != null && !busy && uiState.pages.isNotEmpty()

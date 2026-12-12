@@ -12,13 +12,26 @@ import com.example.littlestar.domain.model.AppMode
 import com.example.littlestar.feature.mode.ModeSelectScreen
 import kotlinx.coroutines.launch
 
+@Composable
+private fun OpenSharedPdf(nav: androidx.navigation.NavHostController, uri: android.net.Uri?) {
+    if (uri == null) return
+    val opened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(uri) {
+        if (!opened.value) {
+            nav.navigate(Routes.SCANNER)
+            nav.currentBackStackEntry?.savedStateHandle?.set("sharedPdf", uri)
+            opened.value = true
+        }
+    }
+}
+
 /**
  * 앱 최상위 진입점.
  * 저장된 사용 모드에 따라 최초 선택 화면 / 태블릿 UI / 휴대폰 UI를 렌더링한다.
  * 설정에서 모드를 바꾸면 Flow 갱신으로 즉시 해당 UI로 전환된다.
  */
 @Composable
-fun AppRoot() {
+fun AppRoot(sharedScore: android.net.Uri? = null) {
     val container = LocalAppContainer.current
     val mode by container.settingsRepository.appMode.collectAsState(
         initial = container.settingsRepository.currentAppMode()
@@ -39,6 +52,7 @@ fun AppRoot() {
             val navController = rememberNavController()
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, false)) {
                 AppNavHost(navController = navController)
+                OpenSharedPdf(navController, sharedScore)
             }
         }
 
@@ -46,6 +60,7 @@ fun AppRoot() {
             val navController = rememberNavController()
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, true)) {
                 PhoneNavHost(navController = navController)
+                OpenSharedPdf(navController, sharedScore)
             }
         }
     }

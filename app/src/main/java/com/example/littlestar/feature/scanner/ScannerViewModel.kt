@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 
 data class ScannerUiState(
     val pages: List<ByteArray> = emptyList(),
+    val emptySlot: Long? = null,
+    val fillSlot: Boolean = false,
+    val pdfDigest: String? = null,
     val original: com.example.littlestar.domain.model.SheetPage? = null,
     val title: String = "",
     val composer: String = "",
@@ -27,7 +30,7 @@ data class ScannerUiState(
     val selectedDirectoryId: Long? = null,
 )
 
-class ScannerViewModel(
+class ScannerViewModel internal constructor(
     private val saveScannedSheetUseCase: SaveScannedSheetUseCase,
     private val replaceSheetPagesUseCase: ReplaceSheetPagesUseCase,
     private val appendSheetPagesUseCase: AppendSheetPagesUseCase,
@@ -35,6 +38,8 @@ class ScannerViewModel(
     private val replaceSheetId: Long?,
     private val appendSheetId: Long?,
     private val replacePageId: Long?,
+    private val pdf: com.example.littlestar.data.storage.ScorePdf,
+    private val inbox: com.example.littlestar.data.storage.ScoreInbox,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ScannerUiState())
@@ -61,6 +66,31 @@ class ScannerViewModel(
         }
     }
 
+    private var sharedHandled = false
+
+    fun addPdf(uri: android.net.Uri, shared: Boolean = false) {
+        val state = _uiState.value
+        if (state.isSaving || state.isReading || state.pages.isNotEmpty() || (shared && sharedHandled)) return
+        if (shared) sharedHandled = true
+        _uiState.update { it.copy(isReading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val score = pdf.read(uri, if (replacePageId != null) 1 else 20)
+                val slot = if (!isReplaceMode && !isAppendMode && state.title.isBlank())
+                    inbox.emptySlot(score.title) else null
+                _uiState.update { it.copy(pages = score.pages, title = it.title.ifBlank { score.title },
+                    pdfDigest = score.digest, emptySlot = slot, fillSlot = slot != null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                val reason = if (e is IllegalStateException || e is IllegalArgumentException) e.message else null
+                _uiState.update { it.copy(error = reason ?: "PDF를 읽지 못했어요. 파일을 저장한 뒤 다시 선택하세요.") }
+            } finally {
+                _uiState.update { it.copy(isReading = false) }
+            }
+        }
+    }
+
     fun addImages(count: Int, read: suspend (Int) -> ByteArray) {
         val state = _uiState.value
         if (state.isSaving || state.isReading || count == 0) return
@@ -76,7 +106,7 @@ class ScannerViewModel(
         viewModelScope.launch {
             try {
                 val pages = List(count) { read(it) }
-                _uiState.update { it.copy(pages = it.pages + pages) }
+                _uiState.update { it.copy(pages = it.pages + pages, emptySlot = null, fillSlot = false, pdfDigest = null) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -90,11 +120,14 @@ class ScannerViewModel(
     fun removePage(index: Int) {
         _uiState.update { state ->
             if (state.isReading || state.isSaving) state
-            else state.copy(pages = state.pages.filterIndexed { i, _ -> i != index }, error = null)
+            else state.copy(pages = state.pages.filterIndexed { i, _ -> i != index }, error = null,
+                emptySlot = null, fillSlot = false, pdfDigest = null,
+                title = if (state.pdfDigest != null && state.pages.size == 1) "" else state.title)
         }
     }
 
-    fun updateTitle(title: String) { _uiState.update { it.copy(title = title) } }
+    fun useSlot(value: Boolean) { _uiState.update { it.copy(fillSlot = value && it.emptySlot != null) } }
+    fun updateTitle(title: String) { _uiState.update { it.copy(title = title, emptySlot = null, fillSlot = false) } }
     fun updateComposer(composer: String) { _uiState.update { it.copy(composer = composer) } }
     fun selectDirectory(id: Long) { _uiState.update { it.copy(selectedDirectoryId = id) } }
 
@@ -105,6 +138,15 @@ class ScannerViewModel(
         viewModelScope.launch {
             try {
                 val id = when {
+                    state.fillSlot && state.emptySlot != null -> {
+                        val score = com.example.littlestar.domain.model.PdfScore(
+                            state.title, state.pages, requireNotNull(state.pdfDigest))
+                        inbox.fillSlot(score, state.emptySlot) ?: run {
+                            _uiState.update { it.copy(isSaving = false, fillSlot = false, emptySlot = null,
+                                error = "이미 등록했거나 교재가 변경됐어요. 기존 악보를 확인해 주세요.") }
+                            return@launch
+                        }
+                    }
                     appendSheetId != null -> {
                         check(appendSheetPagesUseCase(appendSheetId, state.pages))
                         appendSheetId

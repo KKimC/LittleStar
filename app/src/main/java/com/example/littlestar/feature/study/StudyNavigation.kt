@@ -72,9 +72,10 @@ fun StudyBar(active: Tab = Tab.HOME) {
 private const val NEW_LESSON_SHEET = "newLessonSheet"
 
 fun NavGraphBuilder.studyGraph() {
-    composable(Routes.SCANNER) {
+    composable(Routes.SCANNER) { entry ->
         val nav = LocalStudyNav.current
-        ScannerScreen(onBack = nav::back, onSaved = nav::onScanned)
+        ScannerScreen(onBack = nav::back, onSaved = nav::onScanned,
+            sharedPdf = entry.savedStateHandle["sharedPdf"])
     }
     composable("page/{sheetId}/{page}", arguments = listOf(
         navArgument("sheetId") { type = NavType.LongType }, navArgument("page") { type = NavType.LongType },

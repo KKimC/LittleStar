@@ -16,12 +16,26 @@ import com.example.littlestar.di.LocalAppContainer
 class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
-        (application as PianoFlowApplication).container.live.start()
+        val container = (application as PianoFlowApplication).container
+        container.live.start()
+        container.dots.onOpen(container.appScope)
     }
 
     override fun onStop() {
         (application as PianoFlowApplication).container.live.stop()
         super.onStop()
+    }
+
+    private fun sharedScore(): android.net.Uri? {
+        if (intent.type != "application/pdf") return null
+        val uri = when (intent.action) {
+            android.content.Intent.ACTION_VIEW -> intent.data
+            android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(
+                intent, android.content.Intent.EXTRA_STREAM, android.net.Uri::class.java)
+                ?: intent.clipData?.takeIf { it.itemCount == 1 }?.getItemAt(0)?.uri
+            else -> null
+        }
+        return uri?.takeIf { it.scheme == "content" }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -38,7 +52,7 @@ class MainActivity : ComponentActivity() {
                 // Application에서 생성한 컨테이너를 재사용한다.
                 val appContainer: AppContainer = (application as PianoFlowApplication).container
                 CompositionLocalProvider(LocalAppContainer provides appContainer) {
-                    AppRoot()
+                    AppRoot(sharedScore())
                 }
             }
         }

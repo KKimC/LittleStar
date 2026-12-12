@@ -65,6 +65,7 @@ class AppContainer(
         database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), ::syncSoonIfEnabled,
     )
     val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(userData, study)
+    val scorePdf = com.example.littlestar.data.storage.ScorePdf(appContext)
     val sheetFileStorage = SheetFileStorage(userData)
     val inkStorage = InkStorage(userData)
     val recordingFileStorage = RecordingFileStorage(userData)
@@ -74,6 +75,9 @@ class AppContainer(
     // Firebase 증분 동기화
     val syncPreferences = SyncPreferences(userData)
     val syncAuth = SyncAuth(appContext, firebase)
+    internal val scoreInbox = com.example.littlestar.data.storage.ScoreInbox(
+        database, sheetFileStorage, scorePdf, ::syncSoonIfEnabled)
+    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox)
     val coach = CoachFile(userData, study.state, scope, syncAuth::uid)
     private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,

@@ -15,6 +15,9 @@ class PianoFlowApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // PDF 렌더러의 격리 프로세스에서는 보관함, Firebase와 백그라운드 작업을 초기화하지 않는다.
+        if (android.os.Process.myUid() != applicationInfo.uid ||
+            (android.os.Build.VERSION.SDK_INT >= 28 && getProcessName() != packageName)) return
         val uid = com.example.littlestar.data.sync.SyncAuth(this).uid()
         val data = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
             com.example.littlestar.data.storage.LibraryContext.select(this@PianoFlowApplication, uid)

@@ -83,7 +83,7 @@ class SheetGesturesTest {
         return bitmap
     }
 
-    private fun withScore(mode: AppMode, verify: (String) -> Unit) {
+    private fun withScore(mode: AppMode, images: List<ByteArray>? = null, verify: (String) -> Unit) {
         assumeTrue(args.getString("scoreGestures") == "true")
         val app = (ui.activity.application as PianoFlowApplication).container
         val settings = app.settingsRepository
@@ -97,7 +97,7 @@ class SheetGesturesTest {
             runBlocking {
                 settings.setAppMode(mode)
                 app.getSheetsUseCase.selectDirectory(dir)
-                app.saveScannedSheetUseCase(title, null, dir, (1..7).map(::score))
+                app.saveScannedSheetUseCase(title, null, dir, images ?: (1..7).map(::score))
             }
             verify(title)
         } finally {
@@ -106,6 +106,44 @@ class SheetGesturesTest {
                 oldMode?.let { settings.setAppMode(it) }
                 oldDirectory?.let { settings.selectDirectory(it) }
                 app.deleteDirectoryUseCase(dir)
+            }
+        }
+    }
+
+    // 로컬 QA 전용. PDF는 두 쪽짜리로 준비하고 테스트 기기 캐시에만 둔다.
+    @Test fun localPdfPractice() {
+        val modeName = args.getString("pdfMode")
+        assumeTrue(modeName in listOf("PHONE", "TABLET"))
+        val mode = AppMode.valueOf(requireNotNull(modeName))
+        val app = (ui.activity.application as PianoFlowApplication).container
+        check(!app.syncAuth.isSignedIn())
+        for (i in 1..2) {
+            val file = File(ui.activity.cacheDir, "qa-score-$i.pdf")
+            val data = runBlocking { app.scorePdf.read(file.name) { file.inputStream() } }
+            check(data.pages.size == 2)
+            withScore(mode, data.pages) { title ->
+                val phone = mode == AppMode.PHONE
+                val source = if (phone) hasText("최근 등록 · $title  (2쪽)")
+                    else hasText(title) and hasText("2쪽") and hasClickAction()
+                find(source).performScrollTo().performClick()
+                find(hasText(if (phone) "전체 화면 악보 보기" else "연습 시작")).performScrollTo().performClick()
+                page(1).performTouchInput { click(center) }
+                if (phone) find(hasText("시작") and hasClickAction()).performClick()
+                find(hasText("보기 방식")).performClick()
+                find(hasText("세로 연속")).performClick()
+                find(hasText("세로 연속")).assertIsDisplayed()
+                page(1).performTouchInput { click(center) }
+                capture("pdf-$i-start")
+                repeat(8) { ui.onRoot().performTouchInput { swipe(center.copy(y = height * .8f),
+                    center.copy(y = height * .18f), 330) } }
+                page(2)
+                capture("pdf-$i-end")
+                ui.onRoot().performTouchInput { click(center) }
+                find(hasText("종료")).performClick()
+                ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+                find(hasText(if (phone) "전체 화면 악보 보기" else "연습 시작")).assertExists()
+                ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+                ui.waitForIdle()
             }
         }
     }
