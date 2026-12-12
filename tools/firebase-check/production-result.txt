@@ -1,18 +1,21 @@
-2026-12-12T05:46:29.385Z Ready http://localhost:18262 production
-2026-12-12T05:46:43.503Z authorized production
-2026-12-12T05:46:43.504Z start 1 emulator-5560
-2026-12-12T05:46:52.480Z result 1 PASS
-2026-12-12T05:46:52.482Z start 2 emulator-5562
-2026-12-12T05:47:07.791Z check storage/retry-limit-exceeded/file-link-retry
-2026-12-12T05:47:10.316Z fixture download OK
-2026-12-12T05:47:11.938Z fixture download OK
-2026-12-12T05:47:13.534Z fixture download OK
-2026-12-12T05:47:15.594Z fixture download OK
-2026-12-12T05:47:17.576Z result 2 PASS
-2026-12-12T05:47:17.578Z start 3 emulator-5560
-2026-12-12T05:47:23.442Z fixture download OK
-2026-12-12T05:47:24.666Z result 3 PASS
-2026-12-12T05:47:24.666Z start 4 emulator-5562
-2026-12-12T05:47:28.249Z fixture download OK
-2026-12-12T05:47:28.822Z result 4 PASS
-2026-12-12T05:47:34.959Z END PASS writes 13 reads 34 uploads 6 downloads 6 cleanup OK
+2026-12-12T06:23:30.406Z Ready http://localhost:18262 production
+2026-12-12T06:23:48.525Z authorized production
+2026-12-12T06:23:48.525Z start 1 emulator-5560
+2026-12-12T06:23:58.731Z result 1 PASS
+2026-12-12T06:23:58.731Z start 2 emulator-5562
+2026-12-12T06:24:14.409Z check storage/retry-limit-exceeded/file-link-retry
+2026-12-12T06:24:16.958Z fixture download OK
+2026-12-12T06:24:18.600Z fixture download OK
+2026-12-12T06:24:20.230Z fixture download OK
+2026-12-12T06:24:22.125Z fixture download OK
+2026-12-12T06:24:24.690Z result 2 PASS
+2026-12-12T06:24:24.691Z start 3 emulator-5560
+2026-12-12T06:24:30.601Z fixture download OK
+2026-12-12T06:24:35.109Z result 3 PASS
+2026-12-12T06:24:35.111Z start 4 emulator-5562
+2026-12-12T06:24:41.118Z fixture download OK
+2026-12-12T06:24:43.289Z fixture download OK
+2026-12-12T06:24:47.078Z fixture download OK
+2026-12-12T06:24:50.794Z fixture download OK
+2026-12-12T06:24:50.864Z result 4 PASS
+2026-12-12T06:25:03.168Z END PASS writes 33 reads 60 uploads 11 downloads 9 cleanup OK

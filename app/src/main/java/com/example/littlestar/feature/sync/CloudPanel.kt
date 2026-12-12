@@ -153,7 +153,11 @@ internal fun CloudPanel(signed: Boolean) {
             val backups = state.backups.sumOf { it.json().optLong("bytes") }
             Text("클라우드 보관 파일  ${(versions + backups).bytesText()}")
             Caption("악보 이력 ${versions.bytesText()}  ·  백업 ${backups.bytesText()}")
-            Caption("현재 악보와 녹음 원본은 집계와 정리에서 제외돼요.")
+            val active by produceState<Long?>(null, versions, backups, state.last) {
+                value = app.cloud.localBytes()
+            }
+            active?.let { Caption("이 기기의 악보·필기·연습 녹음  ${it.bytesText()}") }
+            Caption("현재 원본은 보관 파일 정리에서 제외돼요.")
             Text("보관 기간", Modifier.padding(top = 10.dp))
             Choices(listOf(30, 90, 180, 365), days, { "${it}일" }, vm::days)
             val expired = state.expired(days)

@@ -19,6 +19,7 @@ class LiveSync(
     private val observing = MutableStateFlow(false)
     val listening = observing.asStateFlow()
     private var foreground = false
+    private var attached: String? = null
     private var close: (() -> Unit)? = null
     private var retry: Job? = null
     private val callback = object : ConnectivityManager.NetworkCallback() {
@@ -38,11 +39,14 @@ class LiveSync(
     }
 
     fun refresh() {
+        val requested = if (foreground && preferences.autoSyncEnabled) store.currentUid() else null
+        if (requested != null && requested == attached && observing.value) return
+        attached = requested
         retry?.cancel()
         close?.invoke()
         close = null
         observing.value = false
-        if (!foreground || !preferences.autoSyncEnabled || store.currentUid() == null) return
+        if (requested == null) return
         request()
         observing.value = true
         close = store.listen(preferences.deviceId, request) {

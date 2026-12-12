@@ -174,7 +174,7 @@ class StudyExchangeTest {
                 check(ink.exists())
                 val mark = InkStorage(ctx).loadStrokes(id, 2).single()
                 check(mark.width == 200f && mark.height == 300f && mark.stroke.inputs.size == 2)
-                if (step == 3 && !bridge) {
+                if (step == 3) {
                     cloud.backup(backup)
                     check(db.syncDao().rows("backups").size == 1)
                 }
@@ -190,7 +190,7 @@ class StudyExchangeTest {
                     cloud.choose(db.syncDao().rows("conflicts").single(), true)
                     check(study.get(id).section == "B")
                     check(sync.sync(song = id).success)
-                    if (!bridge) {
+                    run {
                         val archive = db.syncDao().rows("backups").single()
                         val validation = File(root, "check.zip")
                         cloud.downloadBackup(archive, validation)
@@ -204,7 +204,7 @@ class StudyExchangeTest {
                 }
                 val again = sync.sync()
                 check(again.success && again.pushed == 0 && again.pulled == 0) { again.toString() }
-                if (step == 4 && !bridge) {
+                if (step == 4) {
                     var prepared = false
                     cloud.restoreBackup(db.syncDao().rows("backups").single(), backup) { prepared = true }
                     check(prepared && File(root, BackupManager.BACKUP_FILE_NAME).length() > 0)

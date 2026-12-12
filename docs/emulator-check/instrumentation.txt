@@ -1,0 +1,44 @@
+[recover0]
+com.example.littlestar.SyncRecoveryTest:.......
+Time: 0.715
+OK (7 tests)
+[recover2]
+com.example.littlestar.SyncRecoveryTest:.......
+Time: 0.676
+OK (7 tests)
+[journey0]
+com.example.littlestar.ModeJourneyTest:.
+Time: 6.16
+OK (1 test)
+[journey2]
+com.example.littlestar.ModeJourneyTest:.
+Time: 6.3
+OK (1 test)
+[pair0]
+com.example.littlestar.DeviceSyncTest:.
+Time: 2.481
+OK (1 test)
+[pair1]
+com.example.littlestar.DeviceSyncTest:.
+Time: 1.237
+OK (1 test)
+[pair2]
+com.example.littlestar.DeviceSyncTest:.
+Time: 0.879
+OK (1 test)
+[waltz0]
+com.example.littlestar.DeviceSyncTest:.
+Time: 1.16
+OK (1 test)
+[waltz1]
+com.example.littlestar.DeviceSyncTest:.
+Time: 0.907
+OK (1 test)
+[waltz2]
+com.example.littlestar.DeviceSyncTest:.
+Time: 0.746
+OK (1 test)
+[waltz3]
+com.example.littlestar.DeviceSyncTest:.
+Time: 0.773
+OK (1 test)

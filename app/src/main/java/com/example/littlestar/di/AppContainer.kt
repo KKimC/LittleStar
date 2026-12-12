@@ -42,9 +42,13 @@ import kotlinx.coroutines.launch
  * 수동 의존성 주입 컨테이너.
  * 앱 전체에서 공유되는 인스턴스(DB/리포지토리/유스케이스)를 생성/제공한다.
  */
-class AppContainer(context: Context) {
+class AppContainer(
+    context: Context,
+    private val database: PianoFlowDatabase = PianoFlowDatabase.getInstance(context.applicationContext),
+    firebase: com.google.firebase.FirebaseApp? = null,
+    private val userData: Context = context.applicationContext,
+) {
     private val appContext = context.applicationContext
-    private val database = PianoFlowDatabase.getInstance(appContext)
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val sheetRepository: SheetRepository =
@@ -54,19 +58,19 @@ class AppContainer(context: Context) {
     val recordingRepository: RecordingRepository =
         RoomRecordingRepository(database.recordingDao(), ::recordChange)
     val study = StudyRepository(
-        database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(appContext), ::syncSoonIfEnabled,
+        database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), ::syncSoonIfEnabled,
     )
-    val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(appContext, study)
-    val sheetFileStorage = SheetFileStorage(appContext)
-    val inkStorage = InkStorage(appContext)
-    val recordingFileStorage = RecordingFileStorage(appContext)
-    val backupManager = BackupManager(appContext)
-    val hanonImporter = HanonImporter(appContext, database, sheetFileStorage, sheetRepository)
+    val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(userData, study)
+    val sheetFileStorage = SheetFileStorage(userData)
+    val inkStorage = InkStorage(userData)
+    val recordingFileStorage = RecordingFileStorage(userData)
+    val backupManager = BackupManager(userData, source = database.takeUnless { userData === appContext })
+    val hanonImporter = HanonImporter(userData, database, sheetFileStorage, sheetRepository)
 
     // Firebase 증분 동기화
-    val syncPreferences = SyncPreferences(appContext)
-    val syncAuth = SyncAuth(appContext)
-    private val firebaseSyncStore = FirebaseSyncStore(appContext)
+    val syncPreferences = SyncPreferences(userData)
+    val syncAuth = SyncAuth(appContext, firebase)
+    private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
         DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage))
     val cloud = syncEngine.cloud

@@ -165,6 +165,62 @@ class SyncRecoveryTest {
         assertEquals(1, tablet.db.sheetMusicDao().count())
     }
 
+    @Test fun isolatedRetryLeavesOtherSongInQueue() = runBlocking {
+        val a = phone.add(4)
+        val b = phone.add(5)
+        phone.replace(a, "A")
+        phone.replace(b, "B")
+        phone.engine.cloud.queue(a, "A")
+        phone.engine.cloud.queue(b, "B")
+        remote.failUpload = true
+        check(!phone.engine.sync(song = a).success)
+        remote.failUpload = false
+        check(phone.engine.sync(song = a).success)
+        check(phone.db.syncDao().rows("pending").single().song == b)
+        check(remote.pull("pages", 0).size == 1)
+        phone.sync()
+        tablet.sync()
+        check(tablet.db.sheetMusicDao().count() == 2)
+    }
+
+    @Test fun concurrentPhotoAndInkHaveRecoverableCopies() = runBlocking {
+        val id = phone.add()
+        phone.replace(id, "start")
+        phone.sync()
+        tablet.sync()
+        phone.page().writeText("A")
+        tablet.page().writeText("B")
+        val ink = File(tablet.page().parentFile, "page-001-ink.dat")
+        ink.writeText("blue")
+        File(phone.page().parentFile, "page-001-ink.dat").writeText("red")
+        phone.sync()
+        tablet.sync()
+        check(tablet.page().readText() == "A")
+        check(ink.readText() == "red")
+        val row = tablet.db.syncDao().rows("pageVersions").single { it.payload.contains("사진 충돌") }
+        check(tablet.engine.cloud.compare(row).second.decodeToString() == "B")
+        tablet.engine.cloud.restoreVersion(row)
+        check(tablet.page().readText() == "B" && ink.readText() == "blue")
+        tablet.sync()
+        phone.sync()
+        check(phone.page().readText() == "B")
+    }
+
+    @Test fun changedSheetSurvivesRemotePurge() = runBlocking {
+        val id = phone.add()
+        phone.replace(id, "start")
+        phone.sync()
+        tablet.sync()
+        tablet.page().writeText("unsent")
+        phone.db.sheetMusicDao().deleteById(id)
+        phone.sync()
+        tablet.sync()
+        check(tablet.page().readText() == "unsent")
+        check(tablet.db.syncDao().rows("notice").isNotEmpty())
+        phone.sync()
+        check(phone.page().readText() == "unsent")
+    }
+
     private class TestStore : SyncStore {
         var failUpload = false
         var failDownload = false

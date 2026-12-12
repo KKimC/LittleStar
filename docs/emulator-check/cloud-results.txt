@@ -1,0 +1,76 @@
+2026-12-12 LittleStar, Android API 37, Room 11
+Final debug APK SHA-256 7A853D0C4BE7721CFE2474C5A089A141639ACBE03335289B7DD1406921DAC2F1
+BUILD SUCCESSFUL in 30s
+0 errors, 25 warnings
+com.example.littlestar.ExampleUnitTest tests=1 failures=0 errors=0
+com.example.littlestar.LibraryDisplayTest tests=2 failures=0 errors=0
+com.example.littlestar.StudyStateTest tests=2 failures=0 errors=0
+
+round-emulator-5560.log
+com.example.littlestar.StudyWorkflowTest:..
+com.example.littlestar.SyncRecoveryTest:..........
+com.example.littlestar.SheetGesturesTest:....
+com.example.littlestar.ModeJourneyTest:..
+
+Time: 32.279
+
+OK (18 tests)
+
+round-emulator-5562.log
+com.example.littlestar.StudyWorkflowTest:..
+com.example.littlestar.SyncRecoveryTest:..........
+com.example.littlestar.SheetGesturesTest:....
+com.example.littlestar.ModeJourneyTest:..
+
+Time: 31.328
+
+OK (18 tests)
+
+finalportrait.txt
+com.example.littlestar.SheetGesturesTest:....
+
+Time: 21.002
+
+OK (4 tests)
+
+work-PHONE.log
+com.example.littlestar.LiveCloudJourneyTest:.
+
+Time: 9.479
+
+OK (1 test)
+
+work-TABLET.log
+com.example.littlestar.LiveCloudJourneyTest:.
+
+Time: 9.764
+
+OK (1 test)
+
+newnative1.txt
+com.example.littlestar.StudyExchangeTest:.
+
+Time: 6.179
+
+OK (1 test)
+
+newnative2.txt
+com.example.littlestar.StudyExchangeTest:.
+
+Time: 5.016
+
+OK (1 test)
+
+newnative3.txt
+com.example.littlestar.StudyExchangeTest:.
+
+Time: 3.595
+
+OK (1 test)
+
+newnative4.txt
+com.example.littlestar.StudyExchangeTest:.
+
+Time: 4.491
+
+OK (1 test)

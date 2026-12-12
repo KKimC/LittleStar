@@ -1,0 +1,51 @@
+Android API 37
+Debug SHA-256 6F84A6BFE5931D101D0934FC1F097D8E8ABFDBD362FAC9C25D58BF97C9A3BC4C
+
+BUILD SUCCESSFUL in 3s
+90 actionable tasks: 3 executed, 87 up-to-date
+Configuration cache entry reused.
+0 errors, 27 warnings
+com.example.littlestar.ExampleUnitTest tests=1 failures=0 errors=0
+com.example.littlestar.LibraryDisplayTest tests=2 failures=0 errors=0
+com.example.littlestar.StudyStateTest tests=2 failures=0 errors=0
+
+fullStudy0
+com.example.littlestar.StudyWorkflowTest:..
+com.example.littlestar.SyncRecoveryTest:.......
+com.example.littlestar.SheetGesturesTest:....
+com.example.littlestar.ModeJourneyTest:.
+Time: 32.217
+OK (14 tests)
+
+fullStudy2
+com.example.littlestar.StudyWorkflowTest:..
+com.example.littlestar.SyncRecoveryTest:.......
+com.example.littlestar.SheetGesturesTest:....
+com.example.littlestar.ModeJourneyTest:.
+Time: 34.142
+OK (14 tests)
+
+studyPortrait
+com.example.littlestar.SheetGesturesTest:....
+Time: 23.684
+OK (4 tests)
+
+studyfinal-step1
+com.example.littlestar.StudyExchangeTest:.
+Time: 5.133
+OK (1 test)
+
+studyfinal-step2
+com.example.littlestar.StudyExchangeTest:.
+Time: 3.157
+OK (1 test)
+
+studyfinal-step3
+com.example.littlestar.StudyExchangeTest:.
+Time: 2.325
+OK (1 test)
+
+studyfinal-step4
+com.example.littlestar.StudyExchangeTest:.
+Time: 1.737
+OK (1 test)

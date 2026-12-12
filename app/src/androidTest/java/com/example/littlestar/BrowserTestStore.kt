@@ -56,6 +56,10 @@ internal class BrowserTestStore(private val run: String) : SyncStore {
         call("upload", "path" to path, "content" to Base64.encodeToString(bytes, Base64.NO_WRAP))
     }
 
+    override suspend fun removeFile(path: String) {
+        call("remove", "path" to path)
+    }
+
     override suspend fun downloadBytes(path: String): ByteArray =
         Base64.decode(call("download", "path" to path).getString("content"), Base64.NO_WRAP)
 }

@@ -93,7 +93,7 @@ const group = (name) => {
   return collection(db, 'users', uid, 'qa_' + run + '_' + name + '_v3')
 }
 const blob = (path) => {
-  assert(/^users\/test\/v3\/(recordings|pages|ink|pageVersions)\/[a-f0-9-]+\.(dat|m4a|img|zip)$/.test(path))
+  assert(/^users\/test\/v3\/(recordings|pages|ink|pageVersions|backups)\/[a-f0-9-]+\.(dat|m4a|img|zip)$/.test(path))
   const [folder, name] = path.slice('users/test/v3/'.length).split('/')
   return ref(storage, 'users/' + uid + '/v3/' + folder + '/qa_' + run + '_' + name)
 }
@@ -139,6 +139,12 @@ async function handle(input) {
             : 'application/octet-stream',
       })
       counts.uploads++
+      return {}
+    }
+    case 'remove': {
+      const target = blob(path)
+      assert(files.has(target.fullPath) && path.startsWith('users/test/v3/backups/'))
+      await deleteObject(target)
       return {}
     }
     case 'download': {
@@ -192,7 +198,7 @@ async function clean(success) {
     }
   }
   const cleaned = errors.length === 0
-  const passed = success && cleaned && counts.writes >= 10 && counts.downloads >= 6
+  const passed = success && cleaned && counts.writes >= 20 && counts.downloads >= 9
   if (!cleaned) {
     reportError(errors[0])
     status('테스트 자료 정리가 남았어요. ' + errors[0])

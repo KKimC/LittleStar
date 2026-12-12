@@ -10,7 +10,8 @@ import com.example.littlestar.di.AppContainer
 class PianoFlowApplication : Application() {
 
     lateinit var container: AppContainer
-        private set
+        @androidx.annotation.VisibleForTesting
+        internal set
 
     override fun onCreate() {
         super.onCreate()

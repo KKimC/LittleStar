@@ -150,7 +150,7 @@ async function readFixture(path, link) {
   const url = new URL(link)
   const prefix = '/v0/b/' + encodeURIComponent(settings.storageBucket) + '/o/'
   const [, folder, name] =
-    /^users\/test\/v3\/(pages|recordings|ink|pageVersions)\/([a-f0-9-]+\.(?:img|dat|m4a|zip))$/.exec(path) || []
+    /^users\/test\/v3\/(pages|recordings|ink|pageVersions|backups)\/([a-f0-9-]+\.(?:img|dat|m4a|zip))$/.exec(path) || []
   const object = decodeURIComponent(url.pathname.slice(prefix.length))
   const uid = object.split('/')[1]
   if (
@@ -195,7 +195,7 @@ const relay = net.createServer((socket) => {
         !running ||
         ended ||
         input.run !== key ||
-        !['download', 'pull', 'upload', 'put'].includes(input.op)
+        !['download', 'pull', 'upload', 'put', 'remove'].includes(input.op)
       )
         throw Error()
       const id = ++next

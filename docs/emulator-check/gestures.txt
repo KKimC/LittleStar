@@ -1,0 +1,37 @@
+[portraitOrig]
+com.example.littlestar.SheetGesturesTest:
+java.lang.IllegalStateException: 확대한 악보의 bottom-right 모서리가 보이지 않습니다.
+Time: 4.951
+java.lang.IllegalStateException: 확대한 악보의 bottom-right 모서리가 보이지 않습니다.
+Tests run: 1,  Failures: 1
+[tabletOrig]
+com.example.littlestar.SheetGesturesTest:
+java.lang.IllegalStateException: 확대한 악보의 bottom-right 모서리가 보이지 않습니다.
+Time: 5.682
+java.lang.IllegalStateException: 확대한 악보의 bottom-right 모서리가 보이지 않습니다.
+Tests run: 1,  Failures: 1
+[phoneUpdated]
+com.example.littlestar.SheetGesturesTest:..
+Time: 18.168
+OK (2 tests)
+[tabletPortraitUpdated]
+com.example.littlestar.SheetGesturesTest:.
+Time: 12.71
+OK (1 test)
+[tabletLandscapeUpdated]
+com.example.littlestar.SheetGesturesTest:.
+Time: 8.801
+OK (1 test)
+[phoneJourneyFinal]
+com.example.littlestar.ModeJourneyTest:.
+Time: 7.216
+OK (1 test)
+phone-fit  4138DE9BAC97F1EC99CB219DBDF1A860A4D19CFBC1ADF4172A1B1F4EA9919CB0
+phone-reset  4138DE9BAC97F1EC99CB219DBDF1A860A4D19CFBC1ADF4172A1B1F4EA9919CB0
+phone-returned  4138DE9BAC97F1EC99CB219DBDF1A860A4D19CFBC1ADF4172A1B1F4EA9919CB0
+portrait-fit  FF7AEB95CC9A8E27FEBF1526DE17B84B26A508D1EB02819CB48BFF2AC7C73D61
+portrait-reset  FF7AEB95CC9A8E27FEBF1526DE17B84B26A508D1EB02819CB48BFF2AC7C73D61
+portrait-returned  FF7AEB95CC9A8E27FEBF1526DE17B84B26A508D1EB02819CB48BFF2AC7C73D61
+landscape-fit  38A2C45FB75C0B02C4B14B45F0BA8486CD78E2602A9E45A3BE06A0E3129FE34F
+landscape-reset  38A2C45FB75C0B02C4B14B45F0BA8486CD78E2602A9E45A3BE06A0E3129FE34F
+landscape-returned  38A2C45FB75C0B02C4B14B45F0BA8486CD78E2602A9E45A3BE06A0E3129FE34F

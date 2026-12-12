@@ -42,6 +42,12 @@ class CloudLibrary internal constructor(
         }
     }
 
+    suspend fun localBytes(): Long = withContext(Dispatchers.IO) {
+        listOf("sheets", "recordings").sumOf { kind ->
+            files.toFile(kind).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+    }
+
     suspend fun queue(song: Long, label: String) = db.queue(song, label)
     suspend fun dismiss(id: String) = dao.drop("notice", id)
     internal suspend fun notice(id: String, song: Long, label: String) {
