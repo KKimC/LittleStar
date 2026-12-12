@@ -24,6 +24,7 @@ class SharedPrefsSettingsRepository(
     override val selectedDirectory = directory.asStateFlow()
 
     override fun selectDirectory(id: Long) {
+        study.diagnostics.event(com.example.littlestar.core.util.AppDiagnostics.Event.FOLDER_SELECT, folder = id)
         directory.value = id
         prefs.edit { putLong("library_directory", id) }
     }

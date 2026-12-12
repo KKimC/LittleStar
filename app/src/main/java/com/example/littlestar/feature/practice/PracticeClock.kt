@@ -40,6 +40,8 @@ class PracticeClock(
         val now = SystemClock.elapsedRealtime()
         if (paused.value) totalRestMs += now - pauseMs else pauseMs = now
         paused.value = !paused.value
+        study.diagnostics.event(if (paused.value) com.example.littlestar.core.util.AppDiagnostics.Event.PRACTICE_PAUSE
+            else com.example.littlestar.core.util.AppDiagnostics.Event.PRACTICE_RESUME, sheetId)
     }
 
     fun start() {
@@ -54,7 +56,11 @@ class PracticeClock(
             startedRealtimeMs = startMs, endedAt = null, durationSeconds = null,
             dailyMemo = null, status = PracticeSessionStatus.RUNNING,
         )
-        active = scope.async { session.copy(id = repository.insertSession(session)) }
+        active = scope.async {
+            study.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.PRACTICE_START, sheetId) {
+                session.copy(id = repository.insertSession(session))
+            }
+        }
         onTick(true, 0)
         ticker = scope.launch {
             while (isActive) {

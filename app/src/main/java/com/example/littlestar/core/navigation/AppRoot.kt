@@ -1,5 +1,7 @@
 package com.example.littlestar.core.navigation
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Event
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import com.example.littlestar.feature.study.*
@@ -11,6 +13,17 @@ import com.example.littlestar.di.LocalAppContainer
 import com.example.littlestar.domain.model.AppMode
 import com.example.littlestar.feature.mode.ModeSelectScreen
 import kotlinx.coroutines.launch
+
+@Composable
+private fun ObserveScreens(nav: androidx.navigation.NavHostController, log: AppDiagnostics) {
+    androidx.compose.runtime.LaunchedEffect(nav) {
+        nav.currentBackStackEntryFlow.collect { entry ->
+            val start = log.now()
+            androidx.compose.runtime.withFrameNanos { }
+            log.screen(entry.destination.route, entry.arguments?.getString("section"), log.now() - start)
+        }
+    }
+}
 
 @Composable
 private fun OpenSharedFile(nav: androidx.navigation.NavHostController, uri: android.net.Uri?, lesson: Boolean) {
@@ -39,6 +52,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false)
     val scope = rememberCoroutineScope()
 
     androidx.compose.runtime.LaunchedEffect(mode) {
+        mode?.let { container.diagnostics.event(if (it == AppMode.PHONE) Event.PHONE else Event.TABLET) }
         if (mode != AppMode.PHONE) container.metronomeController.stop()
     }
     when (mode) {
@@ -50,6 +64,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false)
 
         AppMode.TABLET -> {
             val navController = rememberNavController()
+            ObserveScreens(navController, container.diagnostics)
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, false)) {
                 AppNavHost(navController = navController)
                 OpenSharedFile(navController, sharedScore, sharedLesson)
@@ -58,6 +73,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false)
 
         AppMode.PHONE -> {
             val navController = rememberNavController()
+            ObserveScreens(navController, container.diagnostics)
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, true)) {
                 PhoneNavHost(navController = navController)
                 OpenSharedFile(navController, sharedScore, sharedLesson)

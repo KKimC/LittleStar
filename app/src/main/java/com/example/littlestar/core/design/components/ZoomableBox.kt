@@ -46,6 +46,7 @@ fun ZoomableBox(
     modifier: Modifier = Modifier,
     initialZoom: Float = 1f,
     onZoom: (Float) -> Unit = {},
+    onTransformStart: (Float) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     var scale by remember { mutableFloatStateOf(initialZoom.coerceIn(1f, 5f)) }
@@ -66,6 +67,7 @@ fun ZoomableBox(
                         // 확대 상태에서도 짧은 탭은 상위 뷰어가 처리하도록 남겨 둔다.
                         val drag = event.changes.first().position - down.position
                         if (fingers >= 2 || (scale > 1f && drag.getDistance() > viewConfiguration.touchSlop)) {
+                            if (!transforming) onTransformStart(scale)
                             transforming = true
                         }
                         if (transforming) {

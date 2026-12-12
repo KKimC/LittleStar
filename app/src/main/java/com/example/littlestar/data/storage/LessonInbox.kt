@@ -128,7 +128,12 @@ internal class LessonInbox(
             czernyNumber = null, lessonNote = null, createdAt = now, updatedAt = now))
     }
 
-    suspend fun apply(preview: LessonPreview, active: () -> Boolean = { true }) = cloud.exclusive {
+    suspend fun apply(preview: LessonPreview, active: () -> Boolean = { true }) =
+        study.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.LESSON_IMPORT, count = preview.targets.size) {
+            applyChanges(preview, active)
+        }
+
+    private suspend fun applyChanges(preview: LessonPreview, active: () -> Boolean) = cloud.exclusive {
         currentCoroutineContext().ensureActive()
         val data = preview.lesson
         val added = mutableListOf<String>()

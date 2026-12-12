@@ -1,5 +1,7 @@
 package com.example.littlestar.data.storage
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import android.app.Service
 import android.content.*
 import android.graphics.Bitmap
@@ -83,7 +85,7 @@ class ScoreRenderService : Service() {
     }
 }
 
-class ScorePdf(private val context: Context) {
+class ScorePdf(private val context: Context, private val diagnostics: AppDiagnostics = AppDiagnostics()) {
     private val lock = Mutex()
 
     suspend fun read(uri: Uri, limit: Int): PdfScore = withContext(Dispatchers.IO) {
@@ -98,6 +100,9 @@ class ScorePdf(private val context: Context) {
     }
 
     internal suspend fun read(name: String, limit: Int = 20, source: () -> InputStream): PdfScore =
+        diagnostics.measure(Operation.PDF_READ) { readLocked(name, limit, source) }
+
+    private suspend fun readLocked(name: String, limit: Int, source: () -> InputStream): PdfScore =
         withContext(Dispatchers.IO) {
             lock.withLock {
                 require(limit in 1..20)

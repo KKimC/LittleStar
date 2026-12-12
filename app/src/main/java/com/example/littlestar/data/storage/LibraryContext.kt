@@ -10,6 +10,7 @@ import java.security.MessageDigest
 internal class LibraryContext(base: Context, private val key: String) : ContextWrapper(base) {
     private fun File.partition() = resolve("accounts/$key").apply { mkdirs() }
     override fun getFilesDir() = super.getFilesDir().partition()
+    override fun getNoBackupFilesDir() = super.getNoBackupFilesDir().partition()
     override fun getCacheDir() = super.getCacheDir().partition()
     override fun getExternalFilesDir(type: String?) = super.getExternalFilesDir(type)?.partition()
     override fun getDatabasePath(name: String): File =

@@ -1,6 +1,7 @@
 package com.example.littlestar
 
 import android.os.Bundle
+import com.example.littlestar.core.util.AppDiagnostics.Event
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,12 +18,15 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val container = (application as PianoFlowApplication).container
+        container.diagnostics.event(Event.FOREGROUND)
         container.live.start()
         container.dots.onOpen(container.appScope)
     }
 
     override fun onStop() {
-        (application as PianoFlowApplication).container.live.stop()
+        val container = (application as PianoFlowApplication).container
+        container.diagnostics.event(Event.BACKGROUND)
+        container.live.stop()
         super.onStop()
     }
 

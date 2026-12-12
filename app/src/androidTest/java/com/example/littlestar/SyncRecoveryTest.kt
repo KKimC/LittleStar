@@ -39,7 +39,8 @@ class SyncRecoveryTest {
             override fun getFilesDir() = File(temp, name)
         }
         val files = SheetFileStorage(local)
-        val engine = SyncEngine(db, files, RecordingFileStorage(local), remote)
+        val log = com.example.littlestar.core.util.AppDiagnostics()
+        val engine = SyncEngine(db, files, RecordingFileStorage(local), remote, diagnostics = log)
         suspend fun add(created: Long = 1L): Long {
             val dir = db.sheetDirectoryDao().getAllOnce().firstOrNull()?.id
                 ?: db.sheetDirectoryDao().insert(SheetDirectoryEntity(name = "악보", sortOrder = 1))
@@ -83,6 +84,20 @@ class SyncRecoveryTest {
         check(tablet.db.syncDao().rows("exercises").isEmpty())
     }
 
+    @Test fun detailedTransfersMatchWithoutRemoteIdOrTitle() = runBlocking {
+        phone.log.detail(true)
+        tablet.log.detail(true)
+        phone.add()
+        phone.sync()
+        tablet.sync()
+        val upload = phone.log.snapshot().text()
+        val download = tablet.log.snapshot().text()
+        val match = upload.substringAfter("SHEET_UP match=", "").substringBefore(" ")
+        check(match.isNotBlank() && "SHEET_DOWN match=$match " in download)
+        val id = remote.pull("sheets", 0).single().remoteId
+        check(listOf(upload, download).none { "Sonata" in it || id in it })
+    }
+
     @Test fun duplicatePagesShareOneUploadAndAuditFlagsDamage() = runBlocking {
         phone.replace(phone.add(), "same")
         phone.replace(phone.add(2L), "same")
@@ -101,6 +116,9 @@ class SyncRecoveryTest {
         remote.failUpload = false
         phone.sync()
         tablet.sync()
+        val trace = phone.log.snapshot().text()
+        check("SYNC FAIL" in trace && "SYNC OK" in trace && "pushed=" in trace && "Sonata" !in trace)
+        check("SYNC OK" in tablet.log.snapshot().text() && "SYNC FAIL" !in tablet.log.snapshot().text())
         assertEquals("A", tablet.page().readText())
     }
 

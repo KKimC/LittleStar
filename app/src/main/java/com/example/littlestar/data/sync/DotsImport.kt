@@ -1,5 +1,8 @@
 package com.example.littlestar.data.sync
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Event
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import android.app.PendingIntent
 import android.content.Context
 import androidx.core.content.edit
@@ -25,6 +28,7 @@ internal class DotsImport(
     private val auth: SyncAuth,
     private val inbox: ScoreInbox,
     private val lessons: com.example.littlestar.data.storage.LessonInbox,
+    private val diagnostics: AppDiagnostics,
 ) {
     private val owner = auth.uid()
     private val prefs = context.getSharedPreferences("dots_pdf", Context.MODE_PRIVATE)
@@ -42,10 +46,14 @@ internal class DotsImport(
         val session = prefs.getString("session", null)
         fun active() = sameAccount() && session == prefs.getString("session", null)
         state.update { it.copy(busy = true, message = null) }
+        val check = diagnostics.begin(Operation.DRIVE_CHECK)
+        var failure: Exception? = null
+        var success = false
         try {
             val email = requireNotNull(auth.email())
             val authorization = driveAuthorization(context.applicationContext, email)
             if (authorization.hasResolution()) {
+                diagnostics.event(Event.DRIVE_PERMISSION)
                 state.update { it.copy(message = "Drive 읽기 동의가 필요해요. 설정에서 다시 연결하세요.") }
                 return@withContext if (interactive) authorization.pendingIntent else null
             }
@@ -57,6 +65,8 @@ internal class DotsImport(
             } else null
             val result = inbox.receive(DriveScores(token), target, ::active)
             if (active()) {
+                success = result.failed == 0
+                diagnostics.event(Event.DRIVE_IMPORT, count = result.added)
                 val checked = System.currentTimeMillis()
                 val message = listOfNotNull(report, result.message()).joinToString(" · ")
                 prefs.edit {
@@ -74,13 +84,15 @@ internal class DotsImport(
                     manager.enqueueUniquePeriodicWork(job, ExistingPeriodicWorkPolicy.UPDATE, request)
                 }
             }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) {
+        } catch (e: Exception) {
+            failure = e
+            if (e is CancellationException) throw e
             if (active()) state.update { it.copy(message =
                 "가져오기 실패 · 내 계정의 폴더 링크, Drive 권한과 API 설정을 확인하세요. 레슨 ZIP이나 PDF를 직접 열어도 돼요.") }
         } finally {
             state.update { it.copy(busy = false) }
             lock.unlock()
+            check.finish(success, failure)
         }
         null
     }

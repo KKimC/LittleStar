@@ -52,21 +52,22 @@ class AppContainer(
     private val appContext = context.applicationContext
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    internal val viewerDiagnostics = com.example.littlestar.core.util.ViewerDiagnostics()
+    internal val diagnosticStore = com.example.littlestar.data.storage.DiagnosticStore(userData.noBackupFilesDir, scope)
+    internal val diagnostics = diagnosticStore.log
     val practicePrefs = userData.getSharedPreferences("practice_tools", Context.MODE_PRIVATE)
     fun scheduleBackup() = com.example.littlestar.data.sync.BackupWorker.schedule(
         appContext, syncAuth.uid(), syncPreferences.backupInterval)
     val sheetRepository: SheetRepository =
-        RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao(), ::recordChange)
+        RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao(), diagnostics, ::recordChange)
     val practiceRepository: PracticeRepository =
         RoomPracticeRepository(database.practiceSessionDao(), { id -> study.deleteSession(id) }, ::recordChange)
     val recordingRepository: RecordingRepository =
-        RoomRecordingRepository(database.recordingDao(), ::recordChange)
+        RoomRecordingRepository(database.recordingDao(), diagnostics, ::recordChange)
     val study: StudyRepository = StudyRepository(
-        database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), ::syncSoonIfEnabled,
+        database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), diagnostics, ::syncSoonIfEnabled,
     )
     val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(userData, study)
-    val scorePdf = com.example.littlestar.data.storage.ScorePdf(appContext)
+    val scorePdf = com.example.littlestar.data.storage.ScorePdf(appContext, diagnostics)
     val sheetFileStorage = SheetFileStorage(userData)
     val inkStorage = InkStorage(userData)
     val recordingFileStorage = RecordingFileStorage(userData)
@@ -81,14 +82,14 @@ class AppContainer(
     val coach = CoachFile(userData, study.state, scope, syncAuth::uid)
     private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
-        DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage))
+        DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage), diagnostics)
     val cloud = syncEngine.cloud
     private val lessonOwner = syncAuth.uid()
     internal val lessonInbox = com.example.littlestar.data.storage.LessonInbox(
         userData, database, study, sheetFileStorage, scorePdf, cloud,
         { lessonOwner == syncAuth.uid() && !practicePrefs.contains("lesson_draft") }, ::syncSoonIfEnabled,
     )
-    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox, lessonInbox)
+    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox, lessonInbox, diagnostics)
     val live = LiveSync(appContext, scope, firebaseSyncStore, syncPreferences, ::syncSoonIfEnabled)
 
     private suspend fun recordChange(id: Long, label: String) {
@@ -127,7 +128,7 @@ class AppContainer(
      * 휴대폰 모드에서 홈/곡 화면이 함께 사용하는 전역 메트로놈.
      * 화면을 이동해도 재생 상태와 BPM이 유지된다.
      */
-    val metronomeController = MetronomeController(scope, MetronomePlayer())
+    val metronomeController = MetronomeController(scope, MetronomePlayer(), diagnostics)
 
     /** 앱 시작 시 이전 프로세스에서 남은 RUNNING 세션을 INTERRUPTED로 정리한다. */
     fun recoverRunningSessions() {

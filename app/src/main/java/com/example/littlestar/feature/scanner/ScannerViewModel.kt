@@ -1,5 +1,7 @@
 package com.example.littlestar.feature.scanner
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.littlestar.domain.model.SheetDirectory
@@ -39,6 +41,7 @@ class ScannerViewModel internal constructor(
     private val appendSheetId: Long?,
     private val replacePageId: Long?,
     private val pdf: com.example.littlestar.data.storage.ScorePdf,
+    private val diagnostics: AppDiagnostics,
     private val inbox: com.example.littlestar.data.storage.ScoreInbox,
 ) : ViewModel() {
 
@@ -105,7 +108,7 @@ class ScannerViewModel internal constructor(
         _uiState.update { it.copy(isReading = true, error = null) }
         viewModelScope.launch {
             try {
-                val pages = List(count) { read(it) }
+                val pages = diagnostics.measure(Operation.PHOTO_READ, count = count) { List(count) { read(it) } }
                 _uiState.update { it.copy(pages = it.pages + pages, emptySlot = null, fillSlot = false, pdfDigest = null) }
             } catch (e: CancellationException) {
                 throw e
@@ -137,46 +140,55 @@ class ScannerViewModel internal constructor(
         _uiState.update { it.copy(isSaving = true, error = null) }
         viewModelScope.launch {
             try {
-                val id = when {
-                    state.fillSlot && state.emptySlot != null -> {
-                        val score = com.example.littlestar.domain.model.PdfScore(
-                            state.title, state.pages, requireNotNull(state.pdfDigest))
-                        inbox.fillSlot(score, state.emptySlot) ?: run {
-                            _uiState.update { it.copy(isSaving = false, fillSlot = false, emptySlot = null,
-                                error = "이미 등록했거나 교재가 변경됐어요. 기존 악보를 확인해 주세요.") }
-                            return@launch
-                        }
-                    }
-                    appendSheetId != null -> {
-                        check(appendSheetPagesUseCase(appendSheetId, state.pages))
-                        appendSheetId
-                    }
-                    replaceSheetId != null && replacePageId != null -> {
-                        val page = requireNotNull(state.original)
-                        if (!replaceSheetPagesUseCase.replaceOne(page, state.pages.single())) {
-                            _uiState.update { it.copy(isSaving = false, error = "페이지가 변경됐어요. 돌아가서 다시 선택해 주세요.") }
-                            return@launch
-                        }
-                        replaceSheetId
-                    }
-                    replaceSheetId != null -> {
-                        replaceSheetPagesUseCase(replaceSheetId, state.pages)
-                        replaceSheetId
-                    }
-                    else -> {
-                        val directoryId = requireNotNull(state.selectedDirectoryId)
-                        val newId = saveScannedSheetUseCase(
-                            state.title.trim(), state.composer.trim().ifBlank { null }, directoryId, state.pages,
-                        )
-                        getSheets.selectDirectory(directoryId)
-                        newId
-                    }
-                }
+                val id = diagnostics.measure(Operation.SCAN_SAVE, replaceSheetId ?: appendSheetId,
+                    state.selectedDirectoryId.takeIf { !isReplaceMode && !isAppendMode && !state.fillSlot }, state.pages.size) {
+                    savePages(state)
+                } ?: return@launch
                 _uiState.update { it.copy(savedSheetId = id) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 _uiState.update { it.copy(isSaving = false, error = "저장하지 못했습니다. 저장 공간과 폴더를 확인하세요.") }
+            }
+        }
+    }
+
+    private suspend fun savePages(state: ScannerUiState): Long? {
+        return when {
+            state.fillSlot && state.emptySlot != null -> {
+                val score = com.example.littlestar.domain.model.PdfScore(
+                    state.title, state.pages, requireNotNull(state.pdfDigest))
+                inbox.fillSlot(score, state.emptySlot) ?: run {
+                    _uiState.update { it.copy(isSaving = false, fillSlot = false, emptySlot = null,
+                        error = "이미 등록했거나 교재가 변경됐어요. 기존 악보를 확인해 주세요.") }
+                    diagnostics.event(AppDiagnostics.Event.PAGE_CONFLICT)
+                    return null
+                }
+            }
+            appendSheetId != null -> {
+                check(appendSheetPagesUseCase(appendSheetId, state.pages))
+                appendSheetId
+            }
+            replaceSheetId != null && replacePageId != null -> {
+                val page = requireNotNull(state.original)
+                if (!replaceSheetPagesUseCase.replaceOne(page, state.pages.single())) {
+                    _uiState.update { it.copy(isSaving = false, error = "페이지가 변경됐어요. 돌아가서 다시 선택해 주세요.") }
+                    diagnostics.event(AppDiagnostics.Event.PAGE_CONFLICT)
+                    return null
+                }
+                replaceSheetId
+            }
+            replaceSheetId != null -> {
+                replaceSheetPagesUseCase(replaceSheetId, state.pages)
+                replaceSheetId
+            }
+            else -> {
+                val directoryId = requireNotNull(state.selectedDirectoryId)
+                val newId = saveScannedSheetUseCase(
+                    state.title.trim(), state.composer.trim().ifBlank { null }, directoryId, state.pages,
+                )
+                getSheets.selectDirectory(directoryId)
+                newId
             }
         }
     }

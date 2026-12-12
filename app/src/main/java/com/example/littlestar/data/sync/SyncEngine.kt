@@ -1,5 +1,8 @@
 package com.example.littlestar.data.sync
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Event
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import android.util.Log
 import com.example.littlestar.data.local.PianoFlowDatabase
 import com.example.littlestar.data.local.entity.PracticeSessionEntity
@@ -39,6 +42,7 @@ class SyncEngine(
     private val recordingFileStorage: RecordingFileStorage,
     private val store: SyncStore,
     device: DeviceProfile? = null,
+    private val diagnostics: AppDiagnostics = AppDiagnostics(),
 ) {
 
     private val lock = Mutex()
@@ -51,8 +55,22 @@ class SyncEngine(
     /** 수동 실행과 WorkManager 실행이 같은 로컬 행을 두 번 올리지 않게 한다. */
     suspend fun sync(full: Boolean = false, song: Long? = null): SyncResult = lock.withLock {
         withContext(Dispatchers.IO) {
-            if (!store.isConfigured()) return@withContext SyncResult(error = "Firebase 설정이 없습니다.")
-            val uid = store.currentUid() ?: return@withContext SyncResult(error = "로그인이 필요합니다.")
+            val op = when {
+                full -> Operation.SYNC_FULL
+                song != null -> Operation.SYNC_SONG
+                else -> Operation.SYNC
+            }
+            val span = diagnostics.begin(op, song)
+            if (!store.isConfigured()) {
+                diagnostics.event(Event.SYNC_UNCONFIGURED)
+                span.finish(false)
+                return@withContext SyncResult(error = "Firebase 설정이 없습니다.")
+            }
+            val uid = store.currentUid() ?: run {
+                diagnostics.event(Event.SYNC_SIGNED_OUT)
+                span.finish(false)
+                return@withContext SyncResult(error = "로그인이 필요합니다.")
+            }
             cloud.busy(true)
             only = song
             currentSong = song ?: 0L
@@ -76,10 +94,12 @@ class SyncEngine(
                     dao.setState(SyncStateEntity("cursor.files.recordings", 0))
                 }
                 val journal = StudySync(db, store, sheetFileStorage, cloud)
+                diagnostics.event(Event.SYNC_PULL, song, count = queue.size)
                 val libraryCount = pullLibrary() + pullPages()
                 val pagesReady = pendingFiles == 0
                 val pulled = libraryCount + pullSessions() + pullRecordings() + journal.pull(pagesReady) + cloud.pull()
                 check(store.currentUid() == uid) { "로그인 계정이 바뀌었습니다." }
+                diagnostics.event(Event.SYNC_PUSH, song, count = pulled)
                 val pushed = pushDirectories() + pushSheets() + pushPages(uid) + pushSessions() + pushRecordings(uid) +
                     journal.push(uid, song, transfers) + cloud.publish(uid, song)
                 if (pushed > 0) dao.setState(SyncStateEntity("notify", 1))
@@ -90,15 +110,18 @@ class SyncEngine(
                     dao.setState(SyncStateEntity("lastSuccess", now()))
                     dao.save(com.example.littlestar.data.local.entity.CloudRow("status", "success", 0, now(), "{}"))
                 } else errorRow("원본 파일 ${pendingFiles}개 확인 필요")
+                span.finish(success = pendingFiles == 0, pushed = pushed, pulled = pulled, pending = pendingFiles)
                 Log.d(TAG, "sync done: pushed=$pushed pulled=$pulled pending=$pendingFiles")
                 SyncResult(pushed, pulled, if (pendingFiles > 0) {
                     "파일 ${pendingFiles}개가 대기 중입니다. 원본 기기에서 동기화한 뒤 다시 시도하세요."
                 } else null)
             } catch (e: CancellationException) {
+                span.finish(failure = e)
                 throw e
             } catch (e: Exception) {
+                span.finish(failure = e)
                 runCatching { errorRow("연결 또는 원본 확인 필요") }
-                Log.e(TAG, "sync failed", e)
+                Log.e(TAG, "sync failed · ${AppDiagnostics.reason(e)}")
                 SyncResult(error = e.message ?: "동기화 중 오류가 발생했습니다.")
             } finally {
                 cloud.busy(false)
@@ -148,6 +171,13 @@ class SyncEngine(
         return count
     }
 
+    private fun traceSheet(upload: Boolean, id: Long, folder: Long, remoteId: String) {
+        if (!diagnostics.detailed()) return
+        val bytes = MessageDigest.getInstance("SHA-256")
+            .digest("LittleStar/sheet/$remoteId".toByteArray())
+        diagnostics.transfer(upload, id, folder, java.nio.ByteBuffer.wrap(bytes).long ushr 24)
+    }
+
     private suspend fun pushSheets(): Int {
         val dao = db.syncDao()
         val now = System.currentTimeMillis()
@@ -182,6 +212,7 @@ class SyncEngine(
                 )
                 cloud.merge.baseline("sheets", row.id, row.fields())
                 dao.upsertLink(SyncLinkEntity(SyncTable.SHEET.tableName, row.id, remoteId, hash, false))
+                traceSheet(true, row.id, row.directoryId, remoteId)
                 count++
             }
         }
@@ -479,6 +510,7 @@ class SyncEngine(
                 cloud.merge.baseline("sheets", existing.id, existing.copy(lessonNote = lessonNote,
                     directoryId = directoryLocal).fields())
                 dao.upsertLink(SyncLinkEntity(SyncTable.SHEET.tableName, existing.id, rec.remoteId, hash))
+                traceSheet(false, existing.id, directoryLocal, rec.remoteId)
                 return@pullPaged 0
             }
             val localId = db.sheetMusicDao().insert(
@@ -494,9 +526,11 @@ class SyncEngine(
             )
             cloud.merge.baseline("sheets", localId, requireNotNull(db.sheetMusicDao().getById(localId)).fields())
             dao.upsertLink(SyncLinkEntity(SyncTable.SHEET.tableName, localId, rec.remoteId, hash, false))
+            traceSheet(false, localId, directoryLocal, rec.remoteId)
         } else {
             // 직전에 올린 값이 다시 내려와도 그 사이에 수정한 노트/폴더를 덮지 않는다.
             if (link.lastHash == hash) return@pullPaged 0
+            var destination = directoryLocal
             db.withTransaction {
                 val local = db.sheetMusicDao().getById(link.localId)
                 val remote = SheetMusicEntity(link.localId, title, composer, directoryLocal, czerny,
@@ -508,10 +542,13 @@ class SyncEngine(
                     val dirty = link.lastHash != hashOf("sheet", local.title, local.composer, local.directoryId,
                         local.czernyNumber, local.lessonNote, local.createdAt)
                     val combined = cloud.merge.combine("sheets", link.localId, local.fields(), remote.fields(), dirty)
-                    db.sheetMusicDao().update(remote.applyFields(combined))
+                    val updated = remote.applyFields(combined)
+                    destination = updated.directoryId
+                    db.sheetMusicDao().update(updated)
                 }
                 dao.upsertLink(link.copy(lastHash = hash))
             }
+            traceSheet(false, link.localId, destination, rec.remoteId)
         }
         1
     }
@@ -603,7 +640,7 @@ class SyncEngine(
         }
         val localSheetId = localSheet(rec) ?: return@pullPaged 0
         val startedAt = rec.fields.num("startedAt")?.toLong()
-            ?: run { Log.d(TAG, "session skip(no startedAt): ${rec.remoteId}"); return@pullPaged 0 }
+            ?: run { Log.d(TAG, "session skip(no startedAt)"); return@pullPaged 0 }
         val endedAt = rec.fields.num("endedAt")?.toLong()
         val durationSeconds = rec.fields.num("durationSeconds")?.toInt()
         val dailyMemo = rec.fields.str("dailyMemo")

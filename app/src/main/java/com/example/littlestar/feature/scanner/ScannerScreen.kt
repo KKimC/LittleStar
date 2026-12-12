@@ -74,6 +74,7 @@ fun ScannerScreen(
             appendSheetId,
             replacePageId,
             container.scorePdf,
+            container.diagnostics,
             container.scoreInbox,
         )
     }

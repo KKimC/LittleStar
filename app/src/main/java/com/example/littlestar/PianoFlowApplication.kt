@@ -24,6 +24,8 @@ class PianoFlowApplication : Application() {
         }
         container = AppContainer(this, com.example.littlestar.data.local.PianoFlowDatabase.getInstance(data),
             userData = data)
+        container.diagnosticStore.installCrashHandler()
+        container.diagnostics.event(com.example.littlestar.core.util.AppDiagnostics.Event.LAUNCH)
         if (uid != null && container.syncPreferences.autoSyncEnabled) container.syncSoonIfEnabled()
         container.scheduleBackup()
         container.recoverRunningSessions()

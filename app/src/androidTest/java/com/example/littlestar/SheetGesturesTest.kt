@@ -201,11 +201,11 @@ class SheetGesturesTest {
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             find(hasContentDescription("설정") and hasClickAction()).performClick()
             find(hasText("진단 기록 보기")).performScrollTo().performClick()
-            val log = find(hasText("TAP_MENU", substring = true))
-            log.assert(hasText("기타 폴더", substring = true))
-                .assert(hasText(if (landscape) "SPREAD landscape" else "SINGLE portrait", substring = true))
-                .assert(!hasText(title, substring = true))
-                .assert(!hasText("Etude-", substring = true))
+            find(hasText("마지막 악보 저장 폴더 · 기타 폴더", substring = true)).assertExists()
+            val log = (ui.activity.application as PianoFlowApplication).container.diagnostics.snapshot().text()
+            check("TAP_MENU" in log && "SHEET_ADD OK" in log && "PRACTICE_START OK" in log)
+            check((if (landscape) "SPREAD landscape" else "SINGLE portrait") in log)
+            check(title !in log && "Etude-" !in log)
             find(hasText("진단 파일 저장")).assertIsDisplayed()
             if (args.getString("saveDiagnostics") == "true") {
                 find(hasText("진단 파일 저장")).performClick()
@@ -232,6 +232,111 @@ class SheetGesturesTest {
             find(hasText("프린트 악보") and hasClickAction()).performScrollTo().performClick()
             find(hasText(latest)).performScrollTo().performClick()
             find(hasText("저장 폴더 · 프린트 악보")).assertIsDisplayed()
+        }
+    }
+
+    /** 전용 AVD에서만 실행한다. 실제 Android 입력과 Window 프레임을 측정한다. */
+    @Test fun benchmarkViewer() {
+        val variant = args.getString("viewerBenchmark")
+        assumeTrue(variant in listOf("baseline", "normal", "detail"))
+        withScore(AppMode.TABLET) { title ->
+            val instrument = InstrumentationRegistry.getInstrumentation()
+            val activity = ui.activity
+            val container = (activity.application as PianoFlowApplication).container
+            find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
+            if (variant == "detail") container.diagnostics.detail(true)
+            val clock = { android.os.SystemClock.elapsedRealtime() }
+            val times = mutableListOf<Long>()
+            repeat(6) { attempt ->
+                val start = find(hasText("연습 시작")).performScrollTo()
+                ui.waitForIdle()
+                container.settingsRepository.setViewerMode("SCROLL")
+                val before = clock()
+                start.performClick()
+                page(1)
+                if (attempt > 0) times.add(clock() - before)
+                if (attempt < 5) {
+                    ui.onRoot().performTouchInput { click(center) }
+                    find(hasText("종료") and hasClickAction()).performClick()
+                    ui.runOnUiThread { activity.onBackPressedDispatcher.onBackPressed() }
+                }
+            }
+            val thread = android.os.HandlerThread("frame-probe").apply { start() }
+            val frames = java.util.Collections.synchronizedList(mutableListOf<Long>())
+            val dropped = java.util.concurrent.atomic.AtomicInteger()
+            val listener = android.view.Window.OnFrameMetricsAvailableListener { _, metrics, missed ->
+                frames.add(metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION))
+                dropped.addAndGet(missed)
+            }
+            val window = activity.window
+            val w = window.decorView.width
+            val h = window.decorView.height
+            ui.runOnUiThread { window.addOnFrameMetricsAvailableListener(listener, android.os.Handler(thread.looper)) }
+            try {
+                repeat(6) { index ->
+                    val y = if (index < 3) h * 4 / 5 else h / 5
+                    val input = "input swipe ${w / 2} $y ${w / 2} ${h - y} 700"
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        instrument.uiAutomation.executeShellCommand(input)
+                    ).use { it.readBytes() }
+                    ui.waitForIdle()
+                    if (index == 2) check((2..7).any {
+                        ui.onNodeWithContentDescription("악보 ${it}쪽").isDisplayed()
+                    })
+                }
+            } finally {
+                ui.runOnUiThread { window.removeOnFrameMetricsAvailableListener(listener) }
+                thread.quitSafely()
+                thread.join(2000)
+            }
+            val ms = frames.sorted().map { it / 1000000.0 }
+            check(ms.size >= 10)
+            val line = "variant=$variant openMs=$times frames=${ms.size} missing=$dropped " +
+                "p50=${ms[ms.size / 2]} p95=${ms[ms.size * 95 / 100]}"
+            File(activity.cacheDir, "viewer-perf-$variant.txt").writeText(line)
+            if (variant == "detail") {
+                val text = container.diagnostics.snapshot().text()
+                for (event in listOf("SCROLL_START", "SCROLL_SAMPLE", "SCROLL_END", "DRAG", "heapMiB=")) {
+                    check(event in text) { "Missing $event" }
+                }
+                container.diagnostics.detail(false)
+            }
+            ui.onRoot().performTouchInput { click(center) }
+            find(hasText("종료") and hasClickAction()).performClick()
+        }
+    }
+
+    @Test fun detailedLoggingAndClear() {
+        assumeTrue(args.getString("scoreGestures") == "true")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        check(!app.syncAuth.isSignedIn())
+        fun settings() = find(hasContentDescription("설정") and hasClickAction()).performClick()
+        fun tap(text: String) = find(hasText(text) and hasClickAction()).performScrollTo().performClick()
+        withScore(AppMode.TABLET) { title ->
+            settings()
+            find(hasContentDescription("상세 진단 전환")).performScrollTo().performClick()
+            check(app.diagnostics.detailed())
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
+            tap("연습 시작")
+            page(1)
+            pinch(true)
+            pinch(false)
+            ui.onRoot().performTouchInput { click(center) }
+            find(hasText("종료")).performClick()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasText("연습 시작"))
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            settings()
+            val text = app.diagnostics.snapshot().text()
+            listOf("TOUCH x=50%", "MULTITOUCH", "ZOOM_START", "ZOOM_END", "TAP_MENU", "SCREEN practice_viewer",
+                "IMAGE_READY", "PRACTICE_SAVE OK", "heapMiB=").forEach { check(it in text) { "Missing $it" } }
+            tap("기록 지우기")
+            find(hasText("지우기") and hasAnyAncestor(isDialog())).performClick()
+            find(hasText("기기의 진단 기록을 지웠어요."))
+            check(!app.diagnostics.detailed())
+            check("TOUCH" !in app.diagnostics.snapshot().text())
+            check(app.diagnosticStore.history().isEmpty())
         }
     }
 

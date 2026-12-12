@@ -77,7 +77,11 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun saveEntry(entry: Exercise, remove: Boolean = false) {
-        app.appScope.launch { study.notebook.save(entry, remove) }
+        app.appScope.launch {
+            val op = if (remove) com.example.littlestar.core.util.AppDiagnostics.Operation.EXERCISE_DELETE
+                else com.example.littlestar.core.util.AppDiagnostics.Operation.EXERCISE_SAVE
+            app.diagnostics.measure(op) { study.notebook.save(entry, remove) }
+        }
     }
 
     fun select(song: Long, task: Exercise?) {

@@ -1,5 +1,7 @@
 package com.example.littlestar.data.repository
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import androidx.room.withTransaction
 import com.example.littlestar.data.sync.queue
 import com.example.littlestar.data.local.PianoFlowDatabase
@@ -18,6 +20,7 @@ class StudyRepository(
     private val sheets: SheetRepository,
     private val practice: PracticeRepository,
     private val initialGoal: PracticeGoal,
+    internal val diagnostics: AppDiagnostics = AppDiagnostics(),
     private val changed: () -> Unit,
 ) {
     private val dao = db.studyDao()
@@ -66,7 +69,7 @@ class StudyRepository(
             startedAt = plan.startedAt ?: now.takeIf { plan.stage.active })))
     }
 
-    suspend fun change(id: Long, transform: (Plan) -> Plan) {
+    suspend fun change(id: Long, transform: (Plan) -> Plan) = diagnostics.measure(Operation.PLAN_EDIT, id) {
         db.withTransaction { if (sheets.getSheet(id) != null) write(id, transform(get(id))) }
         changed()
     }
@@ -76,7 +79,7 @@ class StudyRepository(
         changed()
     }
 
-    suspend fun changeGoal(transform: (PracticeGoal) -> PracticeGoal) {
+    suspend fun changeGoal(transform: (PracticeGoal) -> PracticeGoal) = diagnostics.measure(Operation.GOAL_EDIT) {
         db.withTransaction {
             val old = dao.currentGoal()?.goal ?: initialGoal
             db.queue(0, "일일 목표")
@@ -85,7 +88,7 @@ class StudyRepository(
         changed()
     }
 
-    suspend fun saveLesson(date: Long, nextDay: Long?, note: String, items: List<LessonItem>) {
+    suspend fun saveLesson(date: Long, nextDay: Long?, note: String, items: List<LessonItem>) = diagnostics.measure(Operation.LESSON_SAVE, count = items.size) {
         db.withTransaction { persistLesson(UUID.randomUUID().toString(), date, nextDay, note, items) }
         changed()
     }
@@ -105,7 +108,7 @@ class StudyRepository(
         })
     }
 
-    suspend fun deleteSession(id: Long) {
+    suspend fun deleteSession(id: Long) = diagnostics.measure(Operation.PRACTICE_DELETE) {
         db.withTransaction {
             val session = db.practiceSessionDao().getById(id) ?: return@withTransaction
             val song = session.sheetMusicId
@@ -123,7 +126,7 @@ class StudyRepository(
         changed()
     }
 
-    suspend fun logSession(session: PracticeSession, bpm: Int?, task: Exercise? = null, outcome: Outcome = Outcome()) {
+    suspend fun logSession(session: PracticeSession, bpm: Int?, task: Exercise? = null, outcome: Outcome = Outcome()) = diagnostics.measure(Operation.PRACTICE_SAVE, session.sheetMusicId) {
         db.withTransaction {
             db.queue(session.sheetMusicId, "연습 기록")
             val p = get(session.sheetMusicId)

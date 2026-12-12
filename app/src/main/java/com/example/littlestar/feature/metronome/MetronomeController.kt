@@ -24,6 +24,7 @@ import kotlin.math.roundToLong
 class MetronomeController(
     private val scope: CoroutineScope,
     private val player: MetronomePlayer,
+    private val diagnostics: com.example.littlestar.core.util.AppDiagnostics? = null,
 ) {
     private val _state = MutableStateFlow(MetronomeUiState())
     val state: StateFlow<MetronomeUiState> = _state.asStateFlow()
@@ -31,6 +32,7 @@ class MetronomeController(
     private var job: Job? = null
 
     fun toggle() {
+        diagnostics?.event(com.example.littlestar.core.util.AppDiagnostics.Event.METRONOME)
         if (_state.value.isPlaying) stop() else start()
     }
 

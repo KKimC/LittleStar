@@ -1,5 +1,7 @@
 package com.example.littlestar.data.repository
 
+import com.example.littlestar.core.util.AppDiagnostics
+import com.example.littlestar.core.util.AppDiagnostics.Operation
 import com.example.littlestar.data.local.dao.SheetDirectoryDao
 import com.example.littlestar.data.local.dao.SheetMusicDao
 import com.example.littlestar.data.local.dao.SheetPageDao
@@ -16,6 +18,7 @@ class RoomSheetRepository(
     private val sheetDirectoryDao: SheetDirectoryDao,
     private val sheetMusicDao: SheetMusicDao,
     private val sheetPageDao: SheetPageDao,
+    private val diagnostics: AppDiagnostics = AppDiagnostics(),
     private val changed: suspend (Long, String) -> Unit = { _, _ -> },
 ) : SheetRepository {
 
@@ -40,18 +43,18 @@ class RoomSheetRepository(
     override suspend fun getSheet(sheetId: Long): SheetMusic? =
         sheetMusicDao.getById(sheetId)?.toDomain()
 
-    override suspend fun insertDirectory(name: String): Long {
+    override suspend fun insertDirectory(name: String): Long = diagnostics.measure(Operation.FOLDER_ADD) {
         val nextOrder = (sheetDirectoryDao.maxSortOrder() ?: 0) + 1
         val entity = SheetDirectoryEntity(name = name, sortOrder = nextOrder)
-        return sheetDirectoryDao.insert(entity).also { changed(0, "새 교재") }
+        sheetDirectoryDao.insert(entity).also { changed(0, "새 교재") }
     }
 
-    override suspend fun renameDirectory(id: Long, name: String) {
+    override suspend fun renameDirectory(id: Long, name: String) = diagnostics.measure(Operation.FOLDER_RENAME, folder = id) {
         sheetDirectoryDao.rename(id, name)
         changed(0, "교재 이름")
     }
 
-    override suspend fun deleteDirectory(id: Long) {
+    override suspend fun deleteDirectory(id: Long) = diagnostics.measure(Operation.FOLDER_DELETE, folder = id) {
         sheetDirectoryDao.deleteById(id)
         changed(0, "교재 삭제")
     }
@@ -59,29 +62,33 @@ class RoomSheetRepository(
     override suspend fun getSheets(directoryId: Long): List<SheetMusic> =
         sheetMusicDao.getByDirectory(directoryId).map { it.toDomain() }
 
-    override suspend fun moveSheet(sheetId: Long, directoryId: Long) {
+    override suspend fun moveSheet(sheetId: Long, directoryId: Long) = diagnostics.measure(Operation.SHEET_MOVE, sheetId, directoryId) {
         sheetMusicDao.moveToDirectory(sheetId, directoryId)
         changed(sheetId, "악보 이동")
     }
 
     override suspend fun insertSheet(sheet: SheetMusic): Long =
-        sheetMusicDao.insert(sheet.toEntity()).also { changed(it, "새 악보") }
+        diagnostics.measure(Operation.SHEET_ADD, folder = sheet.directoryId) {
+            sheetMusicDao.insert(sheet.toEntity()).also { changed(it, "새 악보") }
+        }
 
-    override suspend fun updateLessonNote(sheetId: Long, note: String?) {
+    override suspend fun updateLessonNote(sheetId: Long, note: String?) = diagnostics.measure(Operation.NOTE_SAVE, sheetId) {
         sheetMusicDao.updateLessonNote(sheetId, note, System.currentTimeMillis())
         changed(sheetId, "레슨 메모")
     }
 
-    override suspend fun replacePages(sheetId: Long, pages: List<SheetPage>) {
+    override suspend fun replacePages(sheetId: Long, pages: List<SheetPage>) = diagnostics.measure(Operation.PAGES_REPLACE, sheetId, count = pages.size) {
         sheetPageDao.replaceForSheet(sheetId, pages.map { it.toEntity() })
         changed(sheetId, "악보 교체")
     }
 
     override suspend fun replaceImage(page: SheetPage, newPath: String) =
-        (sheetPageDao.replaceImage(page.id, page.sheetMusicId, page.pageOrder, page.filePath, newPath) == 1)
-            .also { if (it) changed(page.sheetMusicId, "${page.pageOrder}쪽 교체") }
+        diagnostics.measure(Operation.PAGE_REPLACE, page.sheetMusicId) {
+            (sheetPageDao.replaceImage(page.id, page.sheetMusicId, page.pageOrder, page.filePath, newPath) == 1)
+                .also { if (it) changed(page.sheetMusicId, "${page.pageOrder}쪽 교체") }
+        }
 
-    override suspend fun insertPages(pages: List<SheetPage>) {
+    override suspend fun insertPages(pages: List<SheetPage>) = diagnostics.measure(Operation.PAGES_ADD, pages.firstOrNull()?.sheetMusicId, count = pages.size) {
         sheetPageDao.insertAll(pages.map { it.toEntity() })
         pages.map { it.sheetMusicId }.distinct().forEach { changed(it, "악보 추가") }
     }
@@ -89,7 +96,7 @@ class RoomSheetRepository(
     override suspend fun maxPageOrder(sheetId: Long): Int =
         sheetPageDao.maxPageOrder(sheetId) ?: 0
 
-    override suspend fun deleteSheet(sheetId: Long) {
+    override suspend fun deleteSheet(sheetId: Long) = diagnostics.measure(Operation.SHEET_DELETE, sheetId) {
         sheetMusicDao.deleteById(sheetId)
         changed(sheetId, "악보 삭제")
     }

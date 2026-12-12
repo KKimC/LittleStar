@@ -11,8 +11,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
-import com.example.littlestar.core.util.ViewerDiagnostics.Event
-import com.example.littlestar.core.util.ViewerDiagnostics.Layout as ScoreLayout
+import com.example.littlestar.core.util.AppDiagnostics.Event
+import com.example.littlestar.core.util.AppDiagnostics.Layout as ScoreLayout
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -45,6 +45,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import com.example.littlestar.feature.study.LocalStudyNav
 import com.example.littlestar.feature.study.studyViewModel
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlinx.coroutines.flow.collectLatest
+import com.example.littlestar.core.util.AppDiagnostics
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -216,6 +219,32 @@ fun PracticeViewerScreen(
             }
         }
     }
+    val diagnostics = container.diagnostics
+    LaunchedEffect(sheetId, continuous, twoPageMode, listState, pagerState) {
+        var moving = false
+        snapshotFlow {
+            if (continuous) listState.isScrollInProgress else pagerState.isScrollInProgress
+        }.collectLatest { scrolling ->
+            if (scrolling) {
+                moving = true
+                diagnostics.gesture(Event.SCROLL_START, currentSheetPage + 1)
+                // 프레임마다 오프셋을 구독하지 않고 상세 모드일 때만 0.5초에 한 번 조회한다.
+                if (continuous && diagnostics.detailed()) withContext(Dispatchers.Main.immediate) {
+                    // 화면 애니메이션 시계와 독립적으로 실제 경과 시간을 사용한다.
+                    while (diagnostics.detailed()) {
+                        delay(500)
+                        if (listState.isScrollInProgress) {
+                            diagnostics.gesture(Event.SCROLL_SAMPLE, listState.firstVisibleItemIndex + 1,
+                                offset = listState.firstVisibleItemScrollOffset)
+                        }
+                    }
+                }
+            } else if (moving) {
+                moving = false
+                diagnostics.gesture(Event.SCROLL_END, currentSheetPage + 1)
+            }
+        }
+    }
     val scope = rememberCoroutineScope()
     var showMemoDialog by rememberSaveable { mutableStateOf(false) }
     var showExitDialog by rememberSaveable { mutableStateOf(false) }
@@ -231,7 +260,7 @@ fun PracticeViewerScreen(
         else -> ScoreLayout.SINGLE
     }
     fun trace(event: Event, index: Int = currentSheetPage) {
-        container.viewerDiagnostics.record(sheetId, event, layout,
+        container.diagnostics.record(sheetId, event, layout,
             if (uiState.pages.isEmpty()) 0 else index + 1, uiState.pages.size,
             landscape, uiState.isRunning, controlsVisible, effectiveInkEnabled)
     }
@@ -277,7 +306,7 @@ fun PracticeViewerScreen(
                 }
                 else pagerState.animateScrollToPage(index)
             }
-        }
+        } else trace(Event.TURN_BLOCKED)
     }
 
     // 시스템 바는 MainActivity에서 앱 전체에 대해 숨김 처리한다.
@@ -407,11 +436,11 @@ fun PracticeViewerScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
+                        .weight(1f)
+                        .then(if (effectiveInkEnabled) Modifier else Modifier.observeScoreTouches(diagnostics)),
                 ) {
                     CompositionLocalProvider(LocalLayers provides Layers(layer, mask)) {
-                        if (continuous) ContinuousPages(uiState.pages, listState,
-                            onImageError = { trace(Event.IMAGE_ERROR, it) }) { tapped ->
+                        if (continuous) ContinuousPages(uiState.pages, listState) { tapped ->
                             if (speed > 0) speed = 0
                             if (tapped != null) {
                                 currentSheetPage = tapped
@@ -461,7 +490,6 @@ fun PracticeViewerScreen(
                                         saveScope = container.appScope,
                                         modifier = Modifier.weight(1f),
                                         fullWidth = twoPageMode,
-                                        onImageError = { trace(Event.IMAGE_ERROR, index) },
                                         immersive = immersive,
                                     )
                                 }
@@ -471,7 +499,7 @@ fun PracticeViewerScreen(
                     // 악보창 안에 배치된 메트로놈 (드래그로 이동, 탭으로 BPM 패널)
                     MetronomeOverlay(
                         uiState = metronomeUiState,
-                        onTogglePlay = viewModel::toggleMetronome,
+                        onTogglePlay = { diagnostics.event(Event.METRONOME, sheetId); viewModel.toggleMetronome() },
                         onBpmChange = viewModel::setMetronomeBpm,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -504,13 +532,14 @@ fun PracticeViewerScreen(
                             inkEnabled = effectiveInkEnabled,
                             showInk = uiState.pages.isNotEmpty() && !twoPageMode && !continuous,
                             onToggleRecording = {
+                                diagnostics.event(Event.RECORD, sheetId)
                                 if (recordingUiState.isRecording) {
                                     viewModel.stopRecording()
                                 } else {
                                     viewModel.startRecording()
                                 }
                             },
-                            onToggleInk = { mask = mask or (1 shl layer); viewModel.toggleInk() },
+                            onToggleInk = { diagnostics.event(Event.INK, sheetId); mask = mask or (1 shl layer); viewModel.toggleInk() },
                             onUndo = { inkUndoSignal++ },
                             onClear = { inkClearSignal++ },
                             onShowLessonNote = { showLessonNote = true },
@@ -595,6 +624,32 @@ fun PracticeViewerScreen(
     }
 }
 
+/** 악보 영역만 관찰한다. 입력을 소비하지 않고 손가락 이동 경로와 필기 획도 수집하지 않는다. */
+private fun Modifier.observeScoreTouches(log: AppDiagnostics): Modifier {
+    if (!log.detailed()) return this
+    return pointerInput(log) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val x = down.position.x / size.width.coerceAtLeast(1)
+            val y = down.position.y / size.height.coerceAtLeast(1)
+            log.touch(Event.TOUCH, x, y)
+            while (true) {
+                val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                if (changes.size > 1) {
+                    log.touch(Event.MULTITOUCH, x, y)
+                    break
+                }
+                val move = changes.firstOrNull() ?: break
+                if ((move.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                    log.touch(Event.DRAG, x, y)
+                    break
+                }
+                if (!move.pressed) break
+            }
+        }
+    }
+}
+
 /** 자식의 확대·이동, 상위의 스와이프, 필기와 경쟁하지 않는 한 손가락 탭. */
 @Composable
 internal fun Modifier.scoreTaps(enabled: Boolean, onTap: (Float) -> Unit): Modifier {
@@ -636,17 +691,18 @@ private fun SheetPageContent(
     inkUndoSignal: Int,
     saveScope: kotlinx.coroutines.CoroutineScope,
     modifier: Modifier = Modifier,
-    onImageError: () -> Unit,
     fullWidth: Boolean = false,
     immersive: Boolean = false,
 ) {
     var bitmap by remember(filePath) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(filePath) { mutableStateOf(filePath != null) }
+    val diagnostics = LocalAppContainer.current.diagnostics
     LaunchedEffect(filePath) {
+        val start = diagnostics.now()
         bitmap = withContext(Dispatchers.IO) {
             filePath?.let { SheetImages.load(storage.toFile(it), 4096) }
         }
-        if (filePath != null && bitmap == null) onImageError()
+        if (filePath != null) diagnostics.image(sheetId, pageNumber, bitmap != null, diagnostics.now() - start)
         loading = false
     }
 
@@ -680,7 +736,11 @@ private fun SheetPageContent(
                 val prefs = LocalAppContainer.current.practicePrefs
                 ZoomableBox(
                     initialZoom = if (inkEnabled) 1f else prefs.getFloat("zoom.$sheetId", 1f),
-                    onZoom = { if (!inkEnabled) prefs.edit { putFloat("zoom.$sheetId", it) } },
+                    onTransformStart = { diagnostics.gesture(Event.ZOOM_START, pageNumber, it) },
+                    onZoom = {
+                        diagnostics.gesture(Event.ZOOM_END, pageNumber, it)
+                        if (!inkEnabled) prefs.edit { putFloat("zoom.$sheetId", it) }
+                    },
                     imageAspectRatio = image.width.toFloat() / image.height,
                     modifier = Modifier.padding(if (immersive) 0.dp else Dimens.SmallSpacing),
                 ) {

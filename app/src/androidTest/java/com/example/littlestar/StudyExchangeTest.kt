@@ -70,7 +70,8 @@ class StudyExchangeTest {
         val store = if (bridge) BrowserTestStore(key) else FirebaseSyncStore(app, requireNotNull(local))
         val device = if (step == 1 || step == 3) "phone" else "tablet"
         val deviceId = java.util.UUID.nameUUIDFromBytes((key + device).toByteArray()).toString()
-        val sync = SyncEngine(db, files, recordings, store, DeviceProfile(deviceId, device))
+        val trace = com.example.littlestar.core.util.AppDiagnostics().apply { detail(true) }
+        val sync = SyncEngine(db, files, recordings, store, DeviceProfile(deviceId, device), trace)
         val cloud = sync.cloud
         val backup = BackupManager(ctx, source = db)
         // 음성 대신 합성한 1초짜리 무음 WAV를 전송해 녹음 메타데이터와 원본 바이트를 검증한다.
@@ -146,6 +147,17 @@ class StudyExchangeTest {
                 }
                 val result = sync.sync(full = step == 3)
                 check(result.success) { result.error.orEmpty() }
+                val report = trace.snapshot().text()
+                check("왼손 운지" !in report && "legato" !in report && key !in report)
+                if (!bridge && (step == 1 || step == 2)) {
+                    val ref = requireNotNull(db.syncDao().linkForLocal("sheet_music", id))
+                    check(ref.remoteId !in report)
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("LittleStar/sheet/${ref.remoteId}".toByteArray())
+                    val match = (java.nio.ByteBuffer.wrap(digest).long ushr 24).toString(16)
+                    val event = if (step == 1) "SHEET_UP" else "SHEET_DOWN"
+                    check("$event match=$match " in report)
+                }
                 val state = study.state.first()
                 check(db.syncDao().rows("pending").isEmpty())
                 check(db.syncDao().rows("devices").size == if (step == 1) 1 else 2)

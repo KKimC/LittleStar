@@ -1,6 +1,7 @@
 package com.example.littlestar.feature.viewer
 
 import androidx.core.content.edit
+import com.example.littlestar.core.util.AppDiagnostics.Event
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -42,7 +43,6 @@ internal fun ModeChooser(mode: ReadingMode, select: (ReadingMode) -> Unit, dismi
 internal fun ContinuousPages(
     pages: List<SheetPage>,
     list: LazyListState,
-    onImageError: (Int) -> Unit,
     toggle: (Int?) -> Unit,
 ) {
     val app = LocalAppContainer.current
@@ -52,8 +52,9 @@ internal fun ContinuousPages(
         itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
             var loading by remember(page.filePath) { mutableStateOf(true) }
             val bitmap by produceState<android.graphics.Bitmap?>(null, page.filePath) {
+                val start = app.diagnostics.now()
                 value = SheetImages.load(app.sheetFileStorage.toFile(page.filePath), 3072)
-                if (value == null) onImageError(index)
+                app.diagnostics.image(page.sheetMusicId, index + 1, value != null, app.diagnostics.now() - start)
                 loading = false
             }
             val image = bitmap
@@ -62,7 +63,11 @@ internal fun ContinuousPages(
                 .clickable(onClickLabel = "도구 표시 전환", onClick = { toggle(index) }), contentAlignment = Alignment.Center) {
                 if (image == null) Text(if (loading) "이미지 확인 중" else "${index+1}쪽을 열지 못했습니다")
                 else ZoomableBox(ratio, initialZoom = app.practicePrefs.getFloat("zoom.${page.sheetMusicId}", 1f),
-                    onZoom = { app.practicePrefs.edit { putFloat("zoom.${page.sheetMusicId}", it) } }) {
+                    onTransformStart = { app.diagnostics.gesture(Event.ZOOM_START, index + 1, it) },
+                    onZoom = {
+                        app.diagnostics.gesture(Event.ZOOM_END, index + 1, it)
+                        app.practicePrefs.edit { putFloat("zoom.${page.sheetMusicId}", it) }
+                    }) {
                     Image(image.asImageBitmap(), "악보 ${index+1}쪽", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                     SavedInk(page.sheetMusicId, page.pageOrder, ratio, page.filePath)
                 }

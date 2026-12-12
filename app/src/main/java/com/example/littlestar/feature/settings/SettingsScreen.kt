@@ -198,7 +198,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 Spacer(Modifier.height(Dimens.SmallSpacing))
                 Button(onClick = {
                     scope.launch {
-                        val ok = container.backupManager.backup()
+                        val ok = container.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.BACKUP) {
+                            container.backupManager.backup()
+                        }
                         backupMessage = if (ok) "백업이 완료되었습니다." else "백업에 실패했습니다."
                         if (ok) lastBackup = container.backupManager.lastBackupTimeMillis()
                     }
@@ -230,7 +232,9 @@ fun SettingsScreen(onBack: () -> Unit) {
                 TextButton(onClick = {
                     showRestoreConfirm = false
                     scope.launch {
-                        val ok = container.backupManager.restore()
+                        val ok = container.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.RESTORE) {
+                            container.backupManager.restore()
+                        }
                         if (ok) {
                             restartApp(context)
                         } else {
