@@ -1,6 +1,9 @@
 package com.example.littlestar.feature.practice
 
 import android.os.SystemClock
+import com.example.littlestar.domain.model.Outcome
+import com.example.littlestar.domain.model.Exercise
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.example.littlestar.domain.model.PracticeSession
 import com.example.littlestar.domain.model.PracticeSessionStatus
 import com.example.littlestar.domain.repository.PracticeRepository
@@ -25,9 +28,27 @@ class PracticeClock(
     private var ticker: Job? = null
     private var startMs = 0L
 
+    val record = MutableStateFlow(Outcome())
+    val paused = MutableStateFlow(false)
+    private var pauseMs = 0L
+    private var totalRestMs = 0L
+    var task: Exercise? = null
+        private set
+
+    fun toggleRest() {
+        if (active == null) return
+        val now = SystemClock.elapsedRealtime()
+        if (paused.value) totalRestMs += now - pauseMs else pauseMs = now
+        paused.value = !paused.value
+    }
+
     fun start() {
         if (active != null) return
         startMs = SystemClock.elapsedRealtime()
+        task = study.notebook.selection.value[sheetId]
+        record.value = Outcome()
+        totalRestMs = 0
+        paused.value = false
         val session = PracticeSession(
             id = 0, sheetMusicId = sheetId, startedAt = System.currentTimeMillis(),
             startedRealtimeMs = startMs, endedAt = null, durationSeconds = null,
@@ -43,19 +64,24 @@ class PracticeClock(
         }
     }
 
-    private fun elapsed() = (SystemClock.elapsedRealtime() - startMs) / 1_000L
+    private fun rest(now: Long) = totalRestMs + if (paused.value) now - pauseMs else 0L
+    private fun elapsed(now: Long = SystemClock.elapsedRealtime()) = (now - startMs - rest(now)) / 1_000L
 
     suspend fun stop(memo: String? = null) {
         val pending = active ?: return
         active = null
         ticker?.cancel()
         val endedAt = System.currentTimeMillis()
-        val seconds = elapsed()
+        val end = SystemClock.elapsedRealtime()
+        val seconds = elapsed(end)
+        val result = record.value.copy(restSeconds = (rest(end) / 1000).toInt())
+        val currentTask = task
+        val tempo = bpm()
         onTick(false, seconds)
         val session = pending.await()
         study.logSession(session.copy(
             endedAt = endedAt, durationSeconds = seconds.toInt(),
             dailyMemo = memo?.takeIf { it.isNotBlank() }, status = PracticeSessionStatus.COMPLETED,
-        ), bpm())
+        ), tempo, currentTask, result)
     }
 }

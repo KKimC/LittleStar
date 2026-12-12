@@ -74,8 +74,13 @@ data class StudyState(
     val goal: PracticeGoal = PracticeGoal(),
     val recordings: List<Recording> = emptyList(),
     val today: LocalDate = LocalDate.now(),
+    val exercises: List<Exercise> = emptyList(),
 ) {
-    val current = songs.filter { it.plan.active }.sortedWith(
+    val routine = exercises.firstOrNull { it.type == EntryType.HANON }
+    val hanon = routine?.hanonToday(today).orEmpty()
+    val current = songs.filter {
+        it.plan.active || (it.plan.visible && it.plan.course == Course.HANON && it.plan.number in hanon)
+    }.sortedWith(
         compareBy({ it.plan.position }, { it.plan.course.ordinal }, { it.plan.number ?: Int.MAX_VALUE }, { it.title })
     )
     val byId = songs.associateBy { it.id }

@@ -51,6 +51,9 @@ class AppContainer(
     private val appContext = context.applicationContext
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val practicePrefs = userData.getSharedPreferences("practice_tools", Context.MODE_PRIVATE)
+    fun scheduleBackup() = com.example.littlestar.data.sync.BackupWorker.schedule(
+        appContext, syncAuth.uid(), syncPreferences.backupInterval)
     val sheetRepository: SheetRepository =
         RoomSheetRepository(database.sheetDirectoryDao(), database.sheetMusicDao(), database.sheetPageDao(), ::recordChange)
     val practiceRepository: PracticeRepository =

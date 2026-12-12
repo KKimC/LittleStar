@@ -61,7 +61,7 @@ class PracticeViewerViewModel(
     val metronomeUiState: StateFlow<MetronomeUiState> = metronome.state
 
     private var usedBpm = false
-    private val clock = PracticeClock(sheetId, practiceRepository, viewModelScope, study, {
+    internal val clock = PracticeClock(sheetId, practiceRepository, viewModelScope, study, {
         metronome.state.value.bpm.takeIf { usedBpm || metronome.state.value.isPlaying }
     }) { running, elapsed ->
         _uiState.update { it.copy(isRunning = running, elapsedSeconds = elapsed) }

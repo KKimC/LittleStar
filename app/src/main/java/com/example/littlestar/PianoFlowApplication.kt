@@ -15,7 +15,14 @@ class PianoFlowApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
+        val uid = com.example.littlestar.data.sync.SyncAuth(this).uid()
+        val data = kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            com.example.littlestar.data.storage.LibraryContext.select(this@PianoFlowApplication, uid)
+        }
+        container = AppContainer(this, com.example.littlestar.data.local.PianoFlowDatabase.getInstance(data),
+            userData = data)
+        if (uid != null && container.syncPreferences.autoSyncEnabled) container.syncSoonIfEnabled()
+        container.scheduleBackup()
         container.recoverRunningSessions()
         container.scheduleSyncIfEnabled()
     }

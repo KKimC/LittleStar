@@ -42,6 +42,8 @@ class CloudLibrary internal constructor(
         }
     }
 
+    suspend fun inspect() = exclusive { auditLibrary(db, files) }
+
     suspend fun localBytes(): Long = withContext(Dispatchers.IO) {
         listOf("sheets", "recordings").sumOf { kind ->
             files.toFile(kind).walkTopDown().filter { it.isFile }.sumOf { it.length() }
@@ -57,7 +59,7 @@ class CloudLibrary internal constructor(
     suspend fun position(song: Long, index: Int, at: Long = now()) = db.withTransaction {
         if (db.sheetMusicDao().getById(song) == null) return@withTransaction
         val previous = dao.row("practicePosition", song.toString())
-        if (previous != null && previous.at > at) return@withTransaction
+        if (previous?.dirty == true && previous.at > at) return@withTransaction
         val page = db.sheetPageDao().getForSheetOnce(song).getOrNull(index)
         val payload = JSONObject().put("index", index.coerceAtLeast(0)).put("page", page?.id)
         dao.save(CloudRow("practicePosition", song.toString(), song, at, payload.toString(), true))
@@ -65,7 +67,7 @@ class CloudLibrary internal constructor(
 
     internal suspend fun pull(): Int {
         var count = 0
-        for (kind in listOf("practicePosition", "conflicts", "pageVersions", "backups", "devices")) {
+        for (kind in listOf("exercises", "practicePosition", "conflicts", "pageVersions", "backups", "devices")) {
             val key = "cursor.cloud.$kind"
             val batch = store.pull(kind, dao.getState(key) ?: 0L)
             var ready = true
@@ -75,7 +77,7 @@ class CloudLibrary internal constructor(
                 val local = remote?.let { dao.linkForRemote(SyncTable.SHEET.tableName, it)?.localId }
                 if (remote != null && local == null && record.deletedAt == null) {
                     // 삭제된 곡의 이력은 전역 목록에 남기되 다른 곡과 연결하지 않는다.
-                    if (kind == "practicePosition" || kind == "conflicts") continue
+                    if (kind == "practicePosition" || kind == "conflicts" || kind == "exercises") continue
                 }
                 val song = local ?: 0L
                 val id = if (kind == "practicePosition") song.toString() else record.remoteId
@@ -88,7 +90,7 @@ class CloudLibrary internal constructor(
                 val at = (f["at"] as? Number)?.toLong() ?: record.updatedAt
                 val data = JSONObject(f["payload"] as? String ?: "{}")
                 if (kind == "practicePosition") {
-                    if (old != null && old.at >= at) continue
+                    if (old?.dirty == true || old?.at == at && old.json().optInt("index") == data.optInt("index")) continue
                     val page = (f["page"] as? String)?.let { dao.linkForRemote(SyncTable.PAGE.tableName, it) }
                     val pages = db.sheetPageDao().getForSheetOnce(song)
                     val index = pages.indexOfFirst { it.id == page?.localId }.takeIf { it >= 0 }
@@ -109,7 +111,7 @@ class CloudLibrary internal constructor(
 
     internal suspend fun publish(uid: String, only: Long?, removalsOnly: Boolean = false): Int {
         var count = 0
-        for (kind in listOf("practicePosition", "conflicts", "pageVersions", "backups")) {
+        for (kind in listOf("exercises", "practicePosition", "conflicts", "pageVersions", "backups")) {
             for (row in dao.rows(kind)) {
                 if (!row.dirty || (only != null && row.song != only)) continue
                 val remote = dao.linkForLocal(SyncTable.SHEET.tableName, row.song)?.remoteId

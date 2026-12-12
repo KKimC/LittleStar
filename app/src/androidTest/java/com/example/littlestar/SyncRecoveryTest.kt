@@ -67,6 +67,16 @@ class SyncRecoveryTest {
         temp.deleteRecursively()
     }
 
+    @Test fun duplicatePagesShareOneUploadAndAuditFlagsDamage() = runBlocking {
+        phone.replace(phone.add(), "same")
+        phone.replace(phone.add(2L), "same")
+        phone.sync()
+        check(remote.uploads == 1)
+        check(phone.engine.cloud.inspect().contains("확인 필요 2쪽"))
+        tablet.sync()
+        check(tablet.db.sheetPageDao().getAllOnce().size == 2)
+    }
+
     @Test fun failedUploadDoesNotPublishEmptyPage() = runBlocking {
         phone.replace(phone.add(), "A")
         remote.failUpload = true
@@ -222,6 +232,7 @@ class SyncRecoveryTest {
     }
 
     private class TestStore : SyncStore {
+        var uploads = 0
         var failUpload = false
         var failDownload = false
         var failWrite = false
@@ -239,6 +250,7 @@ class SyncRecoveryTest {
             docs[key] = RemoteRecord(remoteId, ++time, data["deletedAt"] as? Long, data)
         }
         override suspend fun uploadBytes(path: String, bytes: ByteArray) {
+            uploads++
             check(!failUpload)
             blobs[path] = bytes
         }

@@ -77,7 +77,7 @@ fun TodayPlan() {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).clickable { nav.open(song.id) }.padding(vertical = 9.dp)) {
                     Text(song.title, style = MaterialTheme.typography.titleSmall)
-                    Caption(listOfNotNull(p.stage.label, formatPracticeTime(duration),
+                    Caption(listOfNotNull(if (p.course == Course.HANON && p.number in state.hanon) "하농 루틴" else p.stage.label, formatPracticeTime(duration),
                         if (p.minutes > 0) "목표 ${p.minutes}분" else null,
                         if (song.pages == 0) "종이 악보" else null).joinToString(" · "))
                     val focus = listOf(p.assignment, p.feedback, p.section).filter { it.isNotBlank() }.distinct()
@@ -93,7 +93,8 @@ fun TodayPlan() {
                 }
             }
         }
-        Row {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            HanonChooser(state, vm)
             TextButton({ nav.go(Tab.MUSIC) }) { Text("연습곡 선택") }
             if (state.current.isNotEmpty()) TextButton({ edit = !edit }) { Text(if (edit) "편집 완료" else "목록 편집") }
         }
@@ -101,7 +102,7 @@ fun TodayPlan() {
 }
 
 @Composable
-fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}) {
+fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}, running: Boolean = false) {
     val vm = studyViewModel()
     val state by vm.state.collectAsState()
     val song = state.byId[sheetId] ?: return
@@ -122,6 +123,7 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}) {
             plan.bpm?.let { "최근 $it BPM" }, plan.targetBpm?.let { "목표 $it BPM" },
             if (plan.memorized) "암보 완료" else null).joinToString(" · ")
         Caption(detail)
+        NotebookCard(state, song, vm, running)
         com.example.littlestar.feature.sync.SongCloud(sheetId)
         if (plan.feedback.isNotBlank()) Text("피드백  ${plan.feedback}")
         if (plan.assignment.isNotBlank()) Text("숙제  ${plan.assignment}")
@@ -130,6 +132,9 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}) {
                 if (it.stage == Stage.PASS || it.stage == Stage.KEEP) Stage.REVIEW else Stage.WORK, archived = false) } }) {
                 Text(if (plan.stage == Stage.PASS || plan.stage == Stage.KEEP) "복습 시작" else "연습 목록에 추가")
             } else TextButton({ vm.change(song) { it.copy(stage = Stage.PASS) } }) { Text("곡 완료") }
+            if (plan.course == Course.PIECE && plan.stage == Stage.PASS) TextButton({
+                vm.change(song) { it.copy(stage = Stage.KEEP) }
+            }) { Text("레퍼토리에 추가") }
             if (next != null && plan.stage == Stage.PASS) TextButton({
                 vm.change(next) { it.copy(stage = if (it.course == Course.CZERNY) Stage.PREVIEW else Stage.WORK) }
             }) { Text("${next.plan.number}번 추가") }
@@ -204,7 +209,7 @@ internal fun PlanDialog(song: StudySong, dismiss: () -> Unit, save: (Plan) -> Un
 }
 
 @Composable
-private fun NumberBox(label: String, value: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
+internal fun NumberBox(label: String, value: String, modifier: Modifier = Modifier, change: (String) -> Unit) {
     OutlinedTextField(value, { change(it.filter(Char::isDigit).take(3)) }, modifier,
         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), label = { Text(label) })
 }

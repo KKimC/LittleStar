@@ -89,7 +89,8 @@ fun NavGraphBuilder.studyGraph() {
         val nav = LocalStudyNav.current
         val vm = studyViewModel()
         val state by vm.state.collectAsState()
-        val draft by vm.draft.collectAsState()
+        val savedDraft by vm.draft.collectAsState()
+        val draft = savedDraft.takeIf { tab == Tab.LESSON }
         val pending by entry.savedStateHandle.getStateFlow(NEW_LESSON_SHEET, 0L).collectAsState()
         val scanned = state.byId[pending]
         LaunchedEffect(scanned?.id) {

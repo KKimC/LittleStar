@@ -21,6 +21,7 @@ class StudyRepository(
     private val changed: () -> Unit,
 ) {
     private val dao = db.studyDao()
+    val notebook = PracticeNotebook(db, changed)
     val goal = dao.goal().map { it?.goal ?: initialGoal }.distinctUntilChanged()
     val plans = dao.plans().map { rows -> rows.associate { it.sheetId to it.plan } }
     val lessons = dao.lessons().map { rows ->
@@ -46,7 +47,8 @@ class StudyRepository(
         val visible = songs.filterNot { it.sheet.legacyCzerny() && it.pages == 0 && it.id !in used &&
             it.sheet.lessonNote.isNullOrBlank() && it.plan.updatedAt == 0L }
         StudyState(visible, sessions.filter { it.status == PracticeSessionStatus.COMPLETED }, history, goal, audio)
-    }.combine(clock) { state, day -> state.copy(today = day) }.flowOn(Dispatchers.Default)
+    } .combine(clock) { state, day -> state.copy(today = day) }
+        .combine(notebook.entries) { state, entries -> state.copy(exercises = entries) }.flowOn(Dispatchers.Default)
 
     suspend fun get(id: Long): Plan = dao.plan(id)?.plan ?: requireNotNull(sheets.getSheet(id)).defaultPlan()
 
@@ -91,13 +93,19 @@ class StudyRepository(
         changed()
     }
 
-    suspend fun logSession(session: PracticeSession, bpm: Int?) {
+    suspend fun logSession(session: PracticeSession, bpm: Int?, task: Exercise? = null, outcome: Outcome = Outcome()) {
         db.withTransaction {
             db.queue(session.sheetMusicId, "연습 기록")
             val p = get(session.sheetMusicId)
-            practice.updateSession(session.copy(bpm = bpm, section = p.section.ifBlank { null },
-                hand = p.hand, repetitions = p.repetitions.takeIf { it > 0 }))
-            if (bpm != null && p.bpm != bpm) write(session.sheetMusicId, p.copy(bpm = bpm))
+            val actual = outcome.bpm ?: bpm
+            val section = task?.title ?: p.section
+            val hand = task?.hand ?: p.hand
+            practice.updateSession(session.copy(bpm = actual, section = section.ifBlank { null },
+                hand = hand, repetitions = outcome.count))
+            notebook.write(Exercise(session.sheetMusicId, EntryType.RESULT, section, task = task?.id,
+                hand = hand, targetBpm = task?.targetBpm ?: p.targetBpm, goal = task?.goal ?: p.repetitions,
+                at = session.startedAt, seconds = session.durationSeconds ?: 0, actual = actual, outcome = outcome))
+            if (actual != null && p.bpm != actual) write(session.sheetMusicId, p.copy(bpm = actual))
         }
         changed()
     }

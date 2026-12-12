@@ -13,6 +13,10 @@ class SyncPreferences(context: Context) {
     }
 
     @Volatile var pendingRequest: String = ""
+    var backupInterval: Int
+        get() = prefs.getInt("backupDays", 0)
+        set(days) = prefs.edit { putInt("backupDays", days) }
+
     var retention: Int
         get() = prefs.getInt("retention", 90)
         set(days) = prefs.edit { putInt("retention", days) }

@@ -54,6 +54,15 @@ internal class CloudViewModel(private val app: AppContainer) : ViewModel() {
     val previews = MutableStateFlow<Pair<ByteArray?, ByteArray>?>(null)
     val restart = MutableStateFlow(false)
 
+    val interval = MutableStateFlow(app.syncPreferences.backupInterval)
+    fun schedule(value: Int) {
+        app.syncPreferences.backupInterval = value
+        interval.value = value
+        app.scheduleBackup()
+    }
+    val inspection = MutableStateFlow("")
+    fun inspect() = task("") { inspection.value = library.inspect() }
+
     fun refresh() { reload.value++ }
     fun days(days: Int) {
         app.syncPreferences.retention = days

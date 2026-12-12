@@ -62,7 +62,8 @@ internal fun CloudPanel(signed: Boolean) {
     var make by remember { mutableStateOf(false) }
     val options = buildList {
         add("전송 대기"); add("변경 확인"); add("악보 이력")
-        if (signed) { add("연결 기기"); add("백업"); add("저장 공간") }
+        if (signed) { add("연결 기기"); add("백업") }
+        add("저장 공간")
     }
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
     Text("동기화 관리", style = MaterialTheme.typography.titleSmall)
@@ -136,6 +137,10 @@ internal fun CloudPanel(signed: Boolean) {
             if (state.devices.isEmpty()) Caption("먼저 지금 동기화를 실행해 주세요.")
         }
         "백업" -> {
+            val interval by vm.interval.collectAsState()
+            Text("이 기기에서 자동 백업")
+            Caption("데이터 요금이 없는 네트워크에서 배터리가 충분할 때 실행돼요. 선택하면 첫 백업을 예약해요.")
+            Choices(listOf(0, 1, 7), interval, { when (it) { 0 -> "끄기"; 1 -> "매일"; else -> "매주" } }, vm::schedule)
             Caption("현재 악보와 필기, 레슨, 연습 기록 및 개인 연습 녹음을 날짜별로 보관해요.")
             Button({ make = true }, enabled = !busy && state.online) { Text("클라우드에 백업") }
             for (row in state.backups) {
@@ -149,6 +154,9 @@ internal fun CloudPanel(signed: Boolean) {
             }
         }
         "저장 공간" -> {
+            val inspection by vm.inspection.collectAsState()
+            OutlinedButton(vm::inspect, enabled = !busy) { Text("악보·기록 무결성 검사") }
+            if (inspection.isNotEmpty()) Caption(inspection)
             val versions = state.versions.filterNot { it.dirty }.sumOf { it.json().optLong("bytes") }
             val backups = state.backups.sumOf { it.json().optLong("bytes") }
             Text("클라우드 보관 파일  ${(versions + backups).bytesText()}")
@@ -162,7 +170,7 @@ internal fun CloudPanel(signed: Boolean) {
             Choices(listOf(30, 90, 180, 365), days, { "${it}일" }, vm::days)
             val expired = state.expired(days)
             Caption("최근 백업 한 개와 미해결 충돌은 남겨요. 확인을 눌러야 파일을 삭제해요.")
-            OutlinedButton({ remove = expired }, enabled = expired.isNotEmpty() && !busy && state.online) {
+            OutlinedButton({ remove = expired }, enabled = signed && expired.isNotEmpty() && !busy && state.online) {
                 Text("${expired.size}개 정리 · ${expired.sumOf { it.json().optLong("bytes") }.bytesText()}")
             }
         }

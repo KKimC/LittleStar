@@ -66,6 +66,7 @@ const permitted = new Set([
   'pageVersions',
   'conflicts',
   'practicePosition',
+  'exercises',
   'backups',
 ])
 const documents = new Map(),

@@ -216,6 +216,7 @@ fun PhoneSongScreen(
                         Text(if (practiceTimer.isRunning || recordingUiState.isRecording) "연습과 녹음 종료 후 전체 화면 보기" else "전체 화면 악보 보기")
                     }
                 }
+                if (practiceTimer.isRunning) com.example.littlestar.feature.practice.RecordControls(viewModel.clock)
                 if (practiceTimer.isRunning) androidx.compose.material3.OutlinedTextField(
                     memo, { memo = it }, Modifier.fillMaxWidth(), label = { Text("연습 메모") },
                 )
@@ -240,7 +241,7 @@ fun PhoneSongScreen(
                     onBpmChange = viewModel::setBpm,
                 )
 
-                com.example.littlestar.feature.study.SongPlanCard(sheetId, viewModel::applyPlanBpm)
+                com.example.littlestar.feature.study.SongPlanCard(sheetId, viewModel::applyPlanBpm, practiceTimer.isRunning || recordingUiState.isRecording)
                 RecordingSection(
                     recordings = recordings,
                     uiState = recordingUiState,

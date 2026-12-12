@@ -41,6 +41,12 @@ interface SyncDao {
     @Query("SELECT * FROM cloud_journal WHERE kind != 'base' ORDER BY at DESC")
     fun observeCloud(): Flow<List<CloudRow>>
 
+    @Query("SELECT * FROM cloud_journal WHERE kind = 'exercises' ORDER BY at DESC")
+    fun observeExercises(): Flow<List<CloudRow>>
+
+    @Query("DELETE FROM cloud_journal WHERE kind = 'exercises' AND song = :song")
+    suspend fun forgetExercises(song: Long)
+
     @Query("SELECT * FROM cloud_journal WHERE kind = :kind ORDER BY at DESC")
     suspend fun rows(kind: String): List<CloudRow>
 

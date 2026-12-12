@@ -64,7 +64,7 @@ internal class StudySync(
         return count
     }
 
-    suspend fun push(uid: String, only: Long?): Int {
+    suspend fun push(uid: String, only: Long?, transfers: TransferQueue): Int {
         var count = 0
         val now = System.currentTimeMillis()
         for ((id, p) in dao.allPlans()) {
@@ -104,12 +104,11 @@ internal class StudySync(
             val remote = ids[row.id]?.remoteId ?: continue
             val old = marks[row.id]
             val file = inkFile(row)
-            val bytes = if (file.exists()) file.readBytes() else null
-            if (bytes == null && old == null) continue
-            val hash = bytes?.let(::digest) ?: "empty"
+            if (!file.exists() && old == null) continue
+            val hash = if (file.exists()) transfers.digest("ink", row.id, row.sheetMusicId, file) else "empty"
             if (old?.lastHash == hash && old.remoteId == remote) continue
             val path = "users/$uid/$SYNC_VERSION/ink/$remote-$hash.dat"
-            if (bytes != null) store.uploadBytes(path, bytes)
+            if (hash != "empty") store.uploadBytes(path, file.readBytes())
             store.upsert("ink", remote, mapOf("sha256" to hash, "storagePath" to path, "updatedAt" to now))
             links.upsertLink(SyncLinkEntity("ink", row.id, remote, hash, true))
             count++

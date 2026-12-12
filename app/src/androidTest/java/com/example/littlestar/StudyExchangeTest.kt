@@ -107,6 +107,16 @@ class StudyExchangeTest {
                 if (step == 1) {
                     replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
                     study.change(id) { it.copy(bpm = 75, targetBpm = 110, hand = "왼손", repetitions = 5) }
+                    study.notebook.save(Exercise(id, EntryType.TASK, "9~16마디", hand = "왼손", page = 2, goal = 5, targetBpm = 95))
+                    study.notebook.save(Exercise(id, EntryType.QUESTION, "왼손 운지"))
+                    study.notebook.save(Exercise(id, EntryType.BOOKMARK, "9마디", page = 2))
+                    if (store is FirebaseSyncStore) {
+                        // 빠른 기기 직후 느린 기기에서 쓴 문서도 다음 커서에 들어와야 한다.
+                        store.upsert("probe", "ahead", mapOf("updatedAt" to 9999999999999L))
+                        val ahead = store.pull("probe", 0).single()
+                        store.upsert("probe", "behind", mapOf("updatedAt" to 1L))
+                        check(store.pull("probe", ahead.updatedAt).single().remoteId == "behind")
+                    }
                     study.changeGoal { it.copy(type = GoalType.BOTH, minutes = 45) }
                     study.saveLesson(1000L, 21000L, "연결", listOf(LessonItem(id, song.title, Stage.CHECK, "legato", "3~8마디")))
                     val pen = Brush.createWithColorIntArgb(StockBrushes.pressurePen(), Color.RED, 5f, 0.1f)
@@ -131,6 +141,11 @@ class StudyExchangeTest {
                 check(db.syncDao().rows("devices").size == if (step == 1) 1 else 2)
                 val resume = db.syncDao().rows("practicePosition").single()
                 check(resume.song == id && org.json.JSONObject(resume.payload).getInt("index") == if (step!! <= 2) 1 else 2)
+                val task = state.exercises.forSong(id, EntryType.TASK).single()
+                check(task.page == 2 && task.targetBpm == 95 && task.hand == "왼손")
+                check(state.exercises.forSong(id, EntryType.QUESTION).single().title == "왼손 운지")
+                check(state.exercises.forSong(id, EntryType.BOOKMARK).single().page == 2)
+                check(cloud.inspect().contains("확인 필요 0쪽"))
                 check(state.goal.minutes == 45 && state.goal.type == GoalType.BOTH)
                 check(state.current.single().plan.stage == Stage.CHECK)
                 check(state.lessons.single().items.single().assignment == "3~8마디")
@@ -153,7 +168,8 @@ class StudyExchangeTest {
                     study.change(id) { it.copy(section = "B") }
                     val repo = RoomPracticeRepository(db.practiceSessionDao())
                     val row = PracticeSession(0, id, 2000, 0, 62000, 60, "repeat", PracticeSessionStatus.COMPLETED)
-                    study.logSession(row.copy(id = repo.insertSession(row)), 85)
+                    study.logSession(row.copy(id = repo.insertSession(row)), 80, task,
+                        Outcome(success = 2, failed = 1, restSeconds = 12, difficulty = "어려움", bpm = 85))
                     val name = recordings.newRelativePath(id)
                     recordings.prepareFile(name).writeBytes(sample)
                     db.recordingDao().insert(RecordingEntity(sheetMusicId = id, fileName = name, durationSeconds = 1,
@@ -165,7 +181,10 @@ class StudyExchangeTest {
                     check(state.current.single().plan.section == "A")
                     check(db.syncDao().rows("conflicts").single().payload.contains("section"))
                     check(state.sessions.single().bpm == 85)
-                    check(state.sessions.single().hand == "왼손")
+                    check(state.sessions.single().hand == "왼손" && state.sessions.single().repetitions == 3)
+                    val practice = state.exercises.forSong(id, EntryType.RESULT).single()
+                    check(practice.goal == 5 && practice.outcome.restSeconds == 12 && practice.task == task.id)
+                    check(state.exercises.hardest() == "9~16마디")
                     check(state.current.single().plan.bpm == 85)
                     val audio = state.recordings.single()
                     check(audio.sheetMusicId == id && audio.isRepresentative)

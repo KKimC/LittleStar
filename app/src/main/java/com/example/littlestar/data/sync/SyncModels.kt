@@ -42,6 +42,7 @@ interface SyncStore {
     /** since 이후 모든 문서를 반환한다. limit은 요청 한 번의 묶음 크기다. */
     suspend fun pull(collection: String, since: Long, limit: Int = 200): List<RemoteRecord>
     suspend fun upsert(collection: String, remoteId: String, fields: Map<String, Any?>)
+    suspend fun uploadImage(path: String, file: java.io.File) = uploadBytes(path, file.readBytes())
     suspend fun uploadBytes(path: String, bytes: ByteArray)
     suspend fun downloadBytes(path: String): ByteArray?
 

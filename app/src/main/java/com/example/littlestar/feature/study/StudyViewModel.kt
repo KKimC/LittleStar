@@ -27,8 +27,22 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
     val state = study.state.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudyState())
     val directories = app.sheetRepository.observeDirectories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-    private val editor = MutableStateFlow<LessonDraft?>(null)
+    private val drafts = LessonDraftStore(app.practicePrefs)
+    private val editor = MutableStateFlow(drafts.read())
+    private fun edit(value: LessonDraft?) {
+        drafts.write(value)
+        editor.value = value
+    }
     val draft = editor.asStateFlow()
+
+    fun saveEntry(entry: Exercise, remove: Boolean = false) {
+        app.appScope.launch { study.notebook.save(entry, remove) }
+    }
+
+    fun select(song: Long, task: Exercise?) {
+        study.notebook.select(song, task)
+        if (task != null) app.rememberPage(song, task.page - 1)
+    }
 
     fun change(song: StudySong, block: (Plan) -> Plan) {
         app.appScope.launch { study.change(song.id, block) }
@@ -68,18 +82,19 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
 
     fun startLesson() {
         val day = LocalDate.now()
-        editor.value = LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
-            lines = state.value.current.map { it.line(it.plan.stage) })
+        edit(LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
+            lines = state.value.current.filter { it.plan.active }.map { it.line(it.plan.stage) }))
     }
 
     private fun StudySong.line(stage: Stage) = LessonItem(id, title, stage, "", plan.assignment)
-    fun revise(block: (LessonDraft) -> LessonDraft) = editor.update { old ->
-        if (old == null || old.saving) old else block(old)
+    fun revise(block: (LessonDraft) -> LessonDraft) {
+        val old = editor.value ?: return
+        if (!old.saving) edit(block(old))
     }
     fun add(song: StudySong, stage: Stage) = revise { draft ->
         if (draft.lines.any { it.sheetId == song.id }) draft else draft.copy(lines = draft.lines + song.line(stage))
     }
-    fun cancel() { if (editor.value?.saving == false) editor.value = null }
+    fun cancel() { if (editor.value?.saving == false) edit(null) }
     fun save() {
         val d = editor.value ?: return
         if (d.saving) return
@@ -89,7 +104,7 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
                 val date = if (d.day == d.started.localDay()) d.started else
                     d.day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
                 study.saveLesson(date, d.next?.toEpochDay(), d.note, d.lines)
-                editor.value = null
+                edit(null)
             } catch (e: Exception) {
                 editor.value = d.copy(error = "저장하지 못했어요. 곡과 저장 공간을 확인해 주세요.")
             }

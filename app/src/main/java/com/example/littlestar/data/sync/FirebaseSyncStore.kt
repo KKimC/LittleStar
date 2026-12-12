@@ -26,6 +26,7 @@ class FirebaseSyncStore(
 
     private val sinceByCollection = mutableMapOf<String, Long>()
     private val observed = mutableMapOf<String, Long>()
+    private val floor = mutableMapOf<String, Long>()
     private var bound: String? = null
 
     /** 동기화 도중 계정이 바뀌어도 다른 사용자의 경로에 쓰지 않는다. */
@@ -33,6 +34,7 @@ class FirebaseSyncStore(
         if (bound != uid) {
             sinceByCollection.clear()
             observed.clear()
+            floor.clear()
             bound = uid
         }
     }
@@ -107,6 +109,7 @@ class FirebaseSyncStore(
                 )
             }
             if (docs.size < limit) {
+                floor[collection] = maxOf(since, records.lastOrNull()?.updatedAt ?: 0L)
                 sinceByCollection[collection] = since
                 for (row in records) observed["$collection/${row.remoteId}"] = row.updatedAt
                 return records
@@ -120,21 +123,37 @@ class FirebaseSyncStore(
         val fs = firestore()
         val doc = fs.collection(USERS).document(uid)
             .collection("${collection}_$SYNC_VERSION").document(remoteId)
-        if (collection in setOf("devices", "backups", "pageVersions", "conflicts", "practicePosition", "lessons")) {
-            doc.set(fields, SetOptions.merge()).await()
-            return
-        }
-        // pull 이후 다른 기기가 먼저 쓴 경우 로컬 변경을 그대로 두고 다시 병합한다.
+        val clock = fs.collection(USERS).document(uid).collection("syncClock_$SYNC_VERSION").document(collection)
+        // 기존 v3 자료의 최대 커서부터 시작한다. pull 없이 실행되는 백업도 같은 순서를 쓴다.
+        val lower = floor[collection] ?: doc.parent.orderBy("updatedAt",
+            com.google.firebase.firestore.Query.Direction.DESCENDING).limit(1).get(Source.SERVER)
+            .await().documents.firstOrNull()?.getLong("updatedAt") ?: 0L
         val key = "$collection/$remoteId"
         val seen = maxOf(observed[key] ?: 0L, sinceByCollection[collection] ?: 0L)
         val stamp = fs.runTransaction { tx ->
             val prior = tx.get(doc).getLong("updatedAt") ?: 0L
-            check(prior <= seen) { "상대 기기의 새 변경이 있어 다시 확인합니다." }
-            val next = maxOf((fields["updatedAt"] as Number).toLong(), prior + 1)
-            tx.set(doc, fields + ("updatedAt" to next), SetOptions.merge())
+            if (collection !in setOf("devices", "backups", "pageVersions", "conflicts", "practicePosition", "lessons")) {
+                check(prior <= seen) { "상대 기기의 새 변경이 있어 다시 확인합니다." }
+            }
+            // 문서와 컬렉션 순번을 함께 커밋한다. 기기 시계가 느려도 마지막 커서 뒤에 도착한다.
+            val next = Math.addExact(maxOf(tx.get(clock).getLong("sequence") ?: 0L, prior, lower), 1L)
+            tx.set(clock, mapOf("sequence" to next))
+            tx.set(doc, fields + mapOf("updatedAt" to next,
+                "serverAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()), SetOptions.merge())
             next
         }.await()
         observed[key] = stamp
+        floor[collection] = stamp
+    }
+
+    override suspend fun uploadImage(path: String, file: File) {
+        val ref = storage().reference.child(checked(path))
+        try {
+            if (ref.metadata.await().sizeBytes == file.length()) return
+        } catch (e: StorageException) {
+            if (e.errorCode != StorageException.ERROR_OBJECT_NOT_FOUND) throw e
+        }
+        ref.putFile(Uri.fromFile(file)).await()
     }
 
     override suspend fun uploadBytes(path: String, bytes: ByteArray) {

@@ -59,7 +59,7 @@ abstract class PianoFlowDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): PianoFlowDatabase =
             instance ?: synchronized(this) {
-                instance ?: build(context.applicationContext).also { instance = it }
+                instance ?: build(context).also { instance = it }
             }
 
         /** 복원 전에 현재 DB를 닫고 싱글턴을 초기화한다. */
@@ -71,7 +71,7 @@ abstract class PianoFlowDatabase : RoomDatabase() {
         }
 
         private fun build(context: Context): PianoFlowDatabase =
-            Room.databaseBuilder(context, PianoFlowDatabase::class.java, DB_NAME)
+            Room.databaseBuilder(context, PianoFlowDatabase::class.java, context.getDatabasePath(DB_NAME).absolutePath)
                 .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .addCallback(object : RoomDatabase.Callback() {
                     // onOpen은 DB를 열 때마다 호출된다. SeedData.seed가 내부에서

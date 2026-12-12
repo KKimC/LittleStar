@@ -426,6 +426,7 @@ fun PracticeViewerScreen(
 
                         Spacer(Modifier.height(Dimens.ItemSpacing))
 
+                        if (uiState.isRunning) com.example.littlestar.feature.practice.RecordControls(viewModel.clock)
                         PracticeControls(
                             isRunning = uiState.isRunning,
                             elapsedSeconds = uiState.elapsedSeconds,

@@ -43,6 +43,27 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                     Button(vm::startLesson, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("레슨 시작") }
                 }
             }
+            val questions = state.exercises.filter { it.type == EntryType.QUESTION && !it.done }.map { it.song }
+            val agenda = (state.current + questions.mapNotNull(state.byId::get)).distinctBy { it.id }
+                .filter { it.plan.visible && (it.plan.active || it.id in questions) }
+            if (agenda.isNotEmpty()) item {
+                PianoCard {
+                    SectionTitle("다음 레슨 준비")
+                    agenda.forEach { song ->
+                        val sessions = recent.filter { it.sheetMusicId == song.id }
+                        val entries = state.exercises.forSong(song.id, EntryType.RESULT)
+                            .filter { it.at >= (state.lessons.firstOrNull()?.date ?: 0) }
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Text("${song.title} · ${song.plan.stage.label}", style = MaterialTheme.typography.titleSmall)
+                        Caption(listOfNotNull("${sessions.days()}일", formatPracticeTime(sessions.seconds()),
+                            sessions.tempoChange()).joinToString(" · "))
+                        entries.hardest()?.let { Text("어려웠던 구간  $it") }
+                        if (song.plan.assignment.isNotBlank()) Caption("숙제  ${song.plan.assignment}")
+                        Questions(state, song.id, vm)
+                        TextButton({ nav.open(song.id) }) { Text("악보와 질문 보기") }
+                    }
+                }
+            }
             if (state.lessons.isEmpty()) item { Text("레슨을 저장하면 날짜별 피드백과 숙제가 여기에 남아요.") }
             items(state.lessons, key = { it.id }) { lesson ->
                 PianoCard {
@@ -75,7 +96,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Caption("지난 레슨 이후  ${recent.days()}일 · ${formatPracticeTime(recent.seconds())}")
-                Caption("이번 레슨에서 제외한 곡은 기존 진도를 유지해요.")
+                Caption("이 기기에 임시 저장 중 · 이번 레슨에서 제외한 곡은 기존 진도를 유지해요.")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DayButton("레슨일", draft.day) { day -> vm.revise { it.copy(day = day, next = day.plusWeeks(1)) } }
                     DayButton("다음 레슨", draft.next ?: draft.day.plusWeeks(1)) { day -> vm.revise { it.copy(next = day) } }
@@ -99,6 +120,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                         TextButton({ vm.revise { it.copy(lines = it.lines - line) } }) { Text("이번 레슨 제외") }
                     }
                     Caption("연습 ${rows.days()}일 · ${formatPracticeTime(rows.seconds())}")
+                    Questions(state, line.sheetId, vm)
                     Choices(listOf(Stage.PASS, Stage.AGAIN, Stage.HOLD, Stage.CHECK, Stage.PREVIEW,
                         Stage.WORK, Stage.REVIEW, Stage.KEEP), line.stage, { it.label }) { update(line.copy(stage = it)) }
                     OutlinedTextField(line.feedback, { update(line.copy(feedback = it)) },

@@ -26,6 +26,10 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     var filter by rememberSaveable { mutableStateOf("전체") }
     var query by rememberSaveable { mutableStateOf("") }
     var edit by rememberSaveable { mutableStateOf<Long?>(null) }
+    var empty by rememberSaveable { mutableStateOf(false) }
+    var days by rememberSaveable { mutableIntStateOf(app.practicePrefs.getInt("trash_days", 30)) }
+    val expired = state.songs.filter { (it.plan.trashedAt ?: Long.MAX_VALUE) <=
+        System.currentTimeMillis() - days * 86400000L }
     var purge by rememberSaveable { mutableStateOf<Long?>(null) }
     var create by rememberSaveable { mutableStateOf("") }
     val list = rememberLazyListState()
@@ -53,6 +57,14 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
         OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("곡 이름 검색") },
             singleLine = true)
         Choices(listOf("전체", "현재 연습", "레퍼토리", "보관", "휴지통"), filter, { it }) { filter = it }
+        if (filter == "휴지통") {
+            Choices(listOf(30, 90, 180, 365), days, { "${it}일" }) {
+                days = it
+                app.practicePrefs.edit().putInt("trash_days", it).apply()
+            }
+            Caption("기간이 지난 곡도 직접 삭제하기 전까지 복원할 수 있어요.")
+            TextButton({ empty = true }, enabled = expired.isNotEmpty()) { Text("기간 지난 ${expired.size}곡 정리") }
+        }
         if (filter == "전체" || filter == "교재") {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 dirs.forEach { d ->
@@ -95,6 +107,10 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     edit?.let { state.byId[it] }?.let { song ->
         PlanDialog(song, { edit = null }) { updated -> vm.change(song) { updated }; edit = null }
     }
+    if (empty) AlertDialog(onDismissRequest = { empty = false }, title = { Text("$days 일 지난 곡 영구 삭제") },
+        text = { Text("검색과 관계없이 휴지통의 ${expired.size}곡과 모든 연습 기록이 사라져요. 되돌릴 수 없어요.") },
+        confirmButton = { TextButton({ expired.forEach { vm.purge(it.id) }; empty = false }) { Text("영구 삭제") } },
+        dismissButton = { TextButton({ empty = false }) { Text("취소") } })
     purge?.let { id ->
         AlertDialog(onDismissRequest = { purge = null }, title = { Text("영구 삭제") },
             text = { Text("${state.byId[id]?.title}의 악보, 필기, 연습 기록, 녹음이 삭제됩니다. 이 작업은 되돌릴 수 없습니다.") },

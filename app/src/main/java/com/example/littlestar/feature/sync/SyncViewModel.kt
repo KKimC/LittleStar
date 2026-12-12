@@ -48,12 +48,11 @@ class SyncViewModel(
         _state.update { it.copy(autoSync = enabled) }
     }
 
-    fun signInWithGoogleIdToken(idToken: String) {
+    fun signInWithGoogleIdToken(idToken: String, switchLibrary: () -> Unit) {
         viewModelScope.launch {
             syncAuth.signInWithGoogleIdToken(idToken)
                 .onSuccess {
-                    _state.value = readState().copy(message = "로그인되었습니다.")
-                    runSync()
+                    switchLibrary()
                 }
                 .onFailure { e ->
                     _state.update { it.copy(message = "로그인 실패: ${e.message}") }

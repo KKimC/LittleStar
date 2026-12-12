@@ -44,6 +44,7 @@ class SyncEngine(
     private val lock = Mutex()
     val cloud = CloudLibrary(db, sheetFileStorage, store, lock, device)
     private var only: Long? = null
+    private lateinit var transfers: TransferQueue
     private var pendingFiles = 0
     private var currentSong = 0L
 
@@ -64,6 +65,7 @@ class SyncEngine(
                 (store as? FirebaseSyncStore)?.bind(uid)
                 dao.setState(SyncStateEntity(owner, 1))
                 val queue = (dao.rows("pending") + dao.rows("error")).filter { song == null || it.song == song }
+                transfers = TransferQueue(dao, queue.map { it.song }.toSet(), full || song != null)
                 if (full) dao.clearState()
                 pendingFiles = 0
                 // 옛 버전이 파일 없이 완료 처리한 행도 다시 내려받는다.
@@ -79,7 +81,7 @@ class SyncEngine(
                 val pulled = libraryCount + pullSessions() + pullRecordings() + journal.pull(pagesReady) + cloud.pull()
                 check(store.currentUid() == uid) { "로그인 계정이 바뀌었습니다." }
                 val pushed = pushDirectories() + pushSheets() + pushPages(uid) + pushSessions() + pushRecordings(uid) +
-                    journal.push(uid, song) + cloud.publish(uid, song)
+                    journal.push(uid, song, transfers) + cloud.publish(uid, song)
                 if (pushed > 0) dao.setState(SyncStateEntity("notify", 1))
                 cloud.announce(dao.getState("notify") == 1L)
                 dao.setState(SyncStateEntity("notify", 0))
@@ -183,7 +185,9 @@ class SyncEngine(
                 count++
             }
         }
-        count += pushTombstones(SyncTable.SHEET, links, rows.map { it.id }.toSet(), now)
+        val existing = rows.map { it.id }.toSet()
+        for (id in links.keys - existing) dao.forgetExercises(id)
+        count += pushTombstones(SyncTable.SHEET, links, existing, now)
         return count
     }
 
@@ -204,15 +208,13 @@ class SyncEngine(
                 pendingFiles++
                 continue
             }
-            val digest = file.digest()
+            val digest = transfers.digest("page", row.id, row.sheetMusicId, file)
             val hash = hashOf("page", row.pageOrder, digest)
             if (link?.lastHash == hash && link.fileSynced) continue
             val remoteId = link?.remoteId ?: UUID.randomUUID().toString()
             // 새 이미지 업로드 뒤 문서 쓰기가 실패해도 이전 이미지 주소는 유효하다.
-            val storagePath = "users/$uid/$SYNC_VERSION/pages/$remoteId-$digest.img"
-            if (link?.fileSynced != true || link.lastHash?.substringAfterLast('|') != digest) {
-                store.uploadBytes(storagePath, file.readBytes())
-            }
+            val storagePath = "users/$uid/$SYNC_VERSION/pages/$digest.img"
+            transfers.sendImage(store, storagePath, file)
             store.upsert(
                 SyncTable.PAGE.collection, remoteId,
                 mapOf(
@@ -291,7 +293,7 @@ class SyncEngine(
                 pendingFiles++
                 continue
             }
-            val digest = file.digest()
+            val digest = transfers.digest("recording", row.id, row.sheetMusicId, file)
             val hash = hashOf("rec", row.durationSeconds, row.createdAt, row.isRepresentative, digest)
             if (link?.lastHash == hash && link.fileSynced) continue
             val remoteId = link?.remoteId ?: UUID.randomUUID().toString()
@@ -434,6 +436,7 @@ class SyncEngine(
                 if (db.withTransaction { preserveChangedSong(it.localId) }) return@pullPaged 0
                 db.withTransaction {
                     db.sheetMusicDao().deleteById(it.localId)
+                    dao.forgetExercises(it.localId)
                     dao.deleteLink(SyncTable.SHEET.tableName, it.localId)
                 }
                 sheetFileStorage.deleteSheet(it.localId)
@@ -743,18 +746,7 @@ class SyncEngine(
         return IncomingFile(digest, bytes)
     }
 
-    private fun File.digest(): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read < 0) break
-                md.update(buffer, 0, read)
-            }
-        }
-        return md.digest().hex()
-    }
+    private fun File.digest() = sha()
 
     private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 

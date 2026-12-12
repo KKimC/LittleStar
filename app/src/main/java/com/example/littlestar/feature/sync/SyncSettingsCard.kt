@@ -76,7 +76,7 @@ fun SyncSettingsCard() {
                 runCatching { GoogleSignIn.getSignedInAccountFromIntent(data).await() }
                     .onSuccess { account ->
                         val idToken = account.idToken
-                        if (idToken != null) viewModel.signInWithGoogleIdToken(idToken) else viewModel.signInError()
+                        if (idToken != null) viewModel.signInWithGoogleIdToken(idToken) { com.example.littlestar.feature.settings.restartApp(context) } else viewModel.signInError()
                     }
                     .onFailure { if (result.resultCode != android.app.Activity.RESULT_CANCELED) viewModel.signInError() }
             }
@@ -91,6 +91,7 @@ fun SyncSettingsCard() {
 
     PianoCard {
         SectionTitle("동기화")
+        Text("로그인·로그아웃 시 앱을 다시 열어 계정별 보관함으로 전환해요. 로그아웃 후 자료는 게스트 보관함에 남아요.")
         Spacer(Modifier.height(Dimens.SmallSpacing))
 
         if (!uiState.configured) {
@@ -134,7 +135,7 @@ fun SyncSettingsCard() {
                 Button(onClick = viewModel::syncNow, enabled = !uiState.running && !busy) {
                     Text(if (uiState.running) "동기화 중..." else "지금 동기화")
                 }
-                OutlinedButton(onClick = { viewModel.signOut(); googleClient?.signOut() }, enabled = !uiState.running && !busy) {
+                OutlinedButton(onClick = { viewModel.signOut(); googleClient?.signOut(); com.example.littlestar.feature.settings.restartApp(context) }, enabled = !uiState.running && !busy) {
                     Text("로그아웃")
                 }
             }

@@ -39,6 +39,39 @@ class SyncWorker(
     }
 }
 
+/** 기기를 바꾸거나 로그아웃한 뒤에는 이전 예약으로 다른 보관함을 전송하지 않는다. */
+class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val app = (applicationContext as PianoFlowApplication).container
+        val uid = app.syncAuth.uid() ?: return Result.success()
+        if (inputData.getString("owner") != uid || app.syncPreferences.backupInterval <= 0) return Result.success()
+        return try {
+            app.cloud.backup(app.backupManager)
+            Result.success()
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
+    }
+
+    companion object {
+        private const val NAME = "daily_library_backup"
+        fun schedule(context: Context, uid: String?, days: Int) {
+            val manager = WorkManager.getInstance(context)
+            if (uid == null || days !in setOf(1, 7)) {
+                manager.cancelUniqueWork(NAME)
+                return
+            }
+            val request = PeriodicWorkRequestBuilder<BackupWorker>(days.toLong(), TimeUnit.DAYS)
+                .setInputData(androidx.work.workDataOf("owner" to uid))
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true).build()).build()
+            manager.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+        }
+    }
+}
+
 /** 설정에서 켠 자동 동기화만 예약한다. */
 object SyncScheduler {
 
