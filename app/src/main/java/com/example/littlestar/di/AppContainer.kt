@@ -52,6 +52,7 @@ class AppContainer(
     private val appContext = context.applicationContext
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val viewerDiagnostics = com.example.littlestar.core.util.ViewerDiagnostics()
     val practicePrefs = userData.getSharedPreferences("practice_tools", Context.MODE_PRIVATE)
     fun scheduleBackup() = com.example.littlestar.data.sync.BackupWorker.schedule(
         appContext, syncAuth.uid(), syncPreferences.backupInterval)

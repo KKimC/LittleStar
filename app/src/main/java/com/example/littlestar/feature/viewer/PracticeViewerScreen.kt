@@ -11,6 +11,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.CompositionLocalProvider
+import com.example.littlestar.core.util.ViewerDiagnostics.Event
+import com.example.littlestar.core.util.ViewerDiagnostics.Layout as ScoreLayout
 import android.Manifest
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -78,6 +80,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -165,8 +168,9 @@ fun PracticeViewerScreen(
     val range = if (first in 1..last && last <= uiState.pages.size) first..last else null
     val loop = range?.let { it.first - 1..it.last - 1 }
     val continuous = mode == ReadingMode.SCROLL && uiState.pages.isNotEmpty()
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val twoPageMode = range == null && (mode == ReadingMode.AUTO || mode == ReadingMode.SPREAD) &&
-        LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE && uiState.pages.size > 1
+        landscape && uiState.pages.size > 1
     val spreadCount = if (twoPageMode) (uiState.pageCount + 1) / 2 else uiState.pageCount
     val effectiveInkEnabled = uiState.inkEnabled && !twoPageMode && !continuous
     var currentSheetPage by rememberSaveable(sheetId) { mutableIntStateOf(settings.lastPage(sheetId)) }
@@ -219,6 +223,26 @@ fun PracticeViewerScreen(
     var inkClearSignal by rememberSaveable { mutableIntStateOf(0) }
     var inkUndoSignal by rememberSaveable { mutableIntStateOf(0) }
     var controlsVisible by rememberSaveable { mutableStateOf(false) }
+
+    val layout = when {
+        uiState.pages.isEmpty() -> ScoreLayout.PAPER
+        continuous -> ScoreLayout.SCROLL
+        twoPageMode -> ScoreLayout.SPREAD
+        else -> ScoreLayout.SINGLE
+    }
+    fun trace(event: Event, index: Int = currentSheetPage) {
+        container.viewerDiagnostics.record(sheetId, event, layout,
+            if (uiState.pages.isEmpty()) 0 else index + 1, uiState.pages.size,
+            landscape, uiState.isRunning, controlsVisible, effectiveInkEnabled)
+    }
+    LaunchedEffect(sheetId, uiState.title, layout, landscape, currentSheetPage, uiState.pages.size,
+        uiState.isRunning, controlsVisible, effectiveInkEnabled) {
+        if (uiState.title.isNotBlank()) trace(Event.VIEW)
+    }
+    fun toggleMenu() {
+        controlsVisible = !controlsVisible
+        trace(Event.TAP_MENU)
+    }
 
     // 사진 없이 종이 악보로 연습하면 타이머를 바로 보여 준다.
     LaunchedEffect(uiState.title, uiState.pages.isEmpty()) {
@@ -386,52 +410,49 @@ fun PracticeViewerScreen(
                         .weight(1f),
                 ) {
                     CompositionLocalProvider(LocalLayers provides Layers(layer, mask)) {
-                        if (continuous) ContinuousPages(uiState.pages, listState) { tapped ->
+                        if (continuous) ContinuousPages(uiState.pages, listState,
+                            onImageError = { trace(Event.IMAGE_ERROR, it) }) { tapped ->
                             if (speed > 0) speed = 0
-                            currentSheetPage = tapped
-                            container.rememberPage(sheetId, tapped)
-                            controlsVisible = !controlsVisible
+                            if (tapped != null) {
+                                currentSheetPage = tapped
+                                container.rememberPage(sheetId, tapped)
+                            }
+                            toggleMenu()
                         }
                         else HorizontalPager(
                             state = pagerState,
                             userScrollEnabled = !effectiveInkEnabled,
                             modifier = Modifier.fillMaxSize(),
                         ) { spread ->
-                            if (twoPageMode) {
-                                val leftPage = spread * 2
-                                val rightPage = spread * 2 + 1
-                                Row(modifier = Modifier.fillMaxSize()) {
-                                    SheetPageContent(
-                                        sheetId = sheetId,
-                                        filePath = uiState.pages.getOrNull(leftPage)?.filePath,
-                                        pageNumber = leftPage + 1,
-                                        pageOrder = uiState.pages.getOrNull(leftPage)?.pageOrder ?: (leftPage + 1),
-                                        storage = container.sheetFileStorage,
-                                        inkStorage = container.inkStorage,
-                                        inkEnabled = false,
-                                        inkBrushType = uiState.inkBrushType,
-                                        inkColor = uiState.inkColor,
-                                        inkSize = uiState.inkSize,
-                                        inkClearSignal = inkClearSignal,
-                                        inkUndoSignal = inkUndoSignal,
-                                        saveScope = container.appScope,
-                                        modifier = Modifier.weight(1f),
-                                        fullWidth = true,
-                                        immersive = immersive,
-                                        onPrevious = { goToSpread(spread - 1) },
-                                        onNext = { goToSpread(spread + 1) },
-                                        onToggleControls = { controlsVisible = !controlsVisible },
-                                    )
-                                    if (rightPage >= uiState.pages.size) {
+                            // 두 쪽 사이와 마지막 빈 반쪽도 같은 악보 화면에 속한다.
+                            val columns = if (twoPageMode) 2 else 1
+                            Row(Modifier.fillMaxSize().scoreTaps(!effectiveInkEnabled) { x ->
+                                val edge = 1f / (3 * columns)
+                                when {
+                                    x < edge -> {
+                                        trace(Event.TAP_PREVIOUS)
+                                        goToSpread(spread - 1)
+                                    }
+                                    x > 1f - edge -> {
+                                        trace(Event.TAP_NEXT)
+                                        goToSpread(spread + 1)
+                                    }
+                                    else -> toggleMenu()
+                                }
+                            }) {
+                                repeat(columns) { column ->
+                                    val index = spread * columns + column
+                                    val page = uiState.pages.getOrNull(index)
+                                    if (column > 0 && page == null) {
                                         Spacer(Modifier.weight(1f))
                                     } else SheetPageContent(
                                         sheetId = sheetId,
-                                        filePath = uiState.pages.getOrNull(rightPage)?.filePath,
-                                        pageNumber = rightPage + 1,
-                                        pageOrder = uiState.pages.getOrNull(rightPage)?.pageOrder ?: (rightPage + 1),
+                                        filePath = page?.filePath,
+                                        pageNumber = index + 1,
+                                        pageOrder = page?.pageOrder ?: (index + 1),
                                         storage = container.sheetFileStorage,
                                         inkStorage = container.inkStorage,
-                                        inkEnabled = false,
+                                        inkEnabled = effectiveInkEnabled && spread == pagerState.currentPage,
                                         inkBrushType = uiState.inkBrushType,
                                         inkColor = uiState.inkColor,
                                         inkSize = uiState.inkSize,
@@ -439,36 +460,13 @@ fun PracticeViewerScreen(
                                         inkUndoSignal = inkUndoSignal,
                                         saveScope = container.appScope,
                                         modifier = Modifier.weight(1f),
-                                        fullWidth = true,
+                                        fullWidth = twoPageMode,
+                                        onImageError = { trace(Event.IMAGE_ERROR, index) },
                                         immersive = immersive,
-                                        onPrevious = { goToSpread(spread - 1) },
-                                        onNext = { goToSpread(spread + 1) },
-                                        onToggleControls = { controlsVisible = !controlsVisible },
                                     )
                                 }
-                            } else {
-                                SheetPageContent(
-                                    sheetId = sheetId,
-                                    filePath = uiState.pages.getOrNull(spread)?.filePath,
-                                    pageNumber = spread + 1,
-                                    pageOrder = uiState.pages.getOrNull(spread)?.pageOrder ?: (spread + 1),
-                                    storage = container.sheetFileStorage,
-                                    inkStorage = container.inkStorage,
-                                    inkEnabled = effectiveInkEnabled && spread == pagerState.currentPage,
-                                    inkBrushType = uiState.inkBrushType,
-                                    inkColor = uiState.inkColor,
-                                    inkSize = uiState.inkSize,
-                                    inkClearSignal = inkClearSignal,
-                                    inkUndoSignal = inkUndoSignal,
-                                    saveScope = container.appScope,
-                                    immersive = immersive,
-                                    onPrevious = { goToSpread(spread - 1) },
-                                    onNext = { goToSpread(spread + 1) },
-                                    onToggleControls = { controlsVisible = !controlsVisible },
-                                )
                             }
                         }
-
                     }
                     // 악보창 안에 배치된 메트로놈 (드래그로 이동, 탭으로 BPM 패널)
                     MetronomeOverlay(
@@ -597,6 +595,30 @@ fun PracticeViewerScreen(
     }
 }
 
+/** 자식의 확대·이동, 상위의 스와이프, 필기와 경쟁하지 않는 한 손가락 탭. */
+@Composable
+internal fun Modifier.scoreTaps(enabled: Boolean, onTap: (Float) -> Unit): Modifier {
+    val tap by rememberUpdatedState(onTap)
+    if (!enabled) return this
+    return pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            while (true) {
+                val change = awaitPointerEvent().changes.singleOrNull() ?: break
+                if (change.isConsumed || change.id != down.id ||
+                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                ) break
+                if (!change.pressed) {
+                    change.consume()
+                    tap(down.position.x / size.width)
+                    break
+                }
+            }
+        }
+    }
+}
+
 /** 악보 한 페이지. 실제 이미지가 있으면 표시하고, 없으면 플레이스홀더를 보여준다. */
 @Composable
 private fun SheetPageContent(
@@ -614,11 +636,9 @@ private fun SheetPageContent(
     inkUndoSignal: Int,
     saveScope: kotlinx.coroutines.CoroutineScope,
     modifier: Modifier = Modifier,
+    onImageError: () -> Unit,
     fullWidth: Boolean = false,
     immersive: Boolean = false,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit,
-    onToggleControls: () -> Unit,
 ) {
     var bitmap by remember(filePath) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(filePath) { mutableStateOf(filePath != null) }
@@ -626,6 +646,7 @@ private fun SheetPageContent(
         bitmap = withContext(Dispatchers.IO) {
             filePath?.let { SheetImages.load(storage.toFile(it), 4096) }
         }
+        if (filePath != null && bitmap == null) onImageError()
         loading = false
     }
 
@@ -650,34 +671,7 @@ private fun SheetPageContent(
                         color = MaterialTheme.colorScheme.outlineVariant,
                     ),
                     RoundedCornerShape(if (immersive) 0.dp else 12.dp),
-                )
-                // 필기 모드에서는 탭이 그리기로 동작해야 하므로, 필기 꺼짐 상태에서만
-                // 왼쪽/오른쪽 탭으로 페이지를 넘기고 가운데 탭으로 컨트롤을 토글한다.
-                .pointerInput(inkEnabled) {
-                    if (!inkEnabled) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown()
-                            down.consume()
-                            // 세로 드래그나 핀치가 끝나는 곳을 탭으로 오해하지 않는다.
-                            // 이동 이벤트는 소비하지 않아 가로 스와이프는 Pager가 처리한다.
-                            while (true) {
-                                val change = awaitPointerEvent().changes.singleOrNull() ?: break
-                                if (change.isConsumed || change.id != down.id ||
-                                    (change.position - down.position).getDistance() > viewConfiguration.touchSlop
-                                ) break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    when {
-                                        down.position.x < size.width / 3f -> onPrevious()
-                                        down.position.x > size.width * 2f / 3f -> onNext()
-                                        else -> onToggleControls()
-                                    }
-                                    break
-                                }
-                            }
-                        }
-                    }
-                },
+                ),
             contentAlignment = Alignment.Center,
         ) {
             val image = bitmap

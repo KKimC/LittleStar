@@ -36,13 +36,15 @@ class GetSheetsUseCase(
         directories(), settings.selectedDirectory, allSheets(), plans,
     ) { dirs, selected, songs, plans ->
         val all = songs.filter { plans[it.sheet.id]?.visible ?: !it.sheet.legacyCzerny() }
-        val latest = all.filter { it.pageCount > 0 }.maxByOrNull { it.sheet.createdAt }
         val id = selected?.takeIf { key -> dirs.any { it.id == key } }
-            ?: latest?.sheet?.directoryId ?: dirs.firstOrNull()?.id
+            ?: all.latestScore()?.sheet?.directoryId ?: dirs.firstOrNull()?.id
         val visible = all.filter { it.sheet.directoryId == id }
             .sortedWith { a, b -> naturalCompare(a.sheet.title, b.sheet.title) }
-        Library(dirs, id, visible, latest, all.map { it.sheet.id }.toSet())
+        Library(dirs, id, visible, visible.latestScore(), all.map { it.sheet.id }.toSet())
     }
+
+    private fun List<SheetWithPractice>.latestScore() =
+        asSequence().filter { it.pageCount > 0 }.maxByOrNull { it.sheet.createdAt }
 
     fun directories(): Flow<List<SheetDirectory>> = sheetRepository.observeDirectories()
 

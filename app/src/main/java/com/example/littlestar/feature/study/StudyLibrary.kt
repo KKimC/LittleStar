@@ -82,6 +82,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
                     Column(Modifier.weight(1f).clickable(enabled = p.trashedAt == null) { nav.open(song.id) }
                         .padding(vertical = 14.dp)) {
                         Text(song.title, style = MaterialTheme.typography.titleSmall)
+                        dirs.firstOrNull { it.id == song.sheet.directoryId }?.let { Caption("저장 폴더 · ${it.name}") }
                         Caption("${p.course.label} · ${p.stage.label} · " +
                             (if (song.pages == 0) "종이 악보" else "${song.pages}쪽") +
                             if (cloud.signed) " · ${cloud.status(song.id)}" else "")

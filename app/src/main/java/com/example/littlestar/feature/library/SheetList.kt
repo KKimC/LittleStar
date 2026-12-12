@@ -38,7 +38,7 @@ fun SheetList(
     }
 }
 
-/** 다른 기기에서 추가한 곡도 폴더를 찾지 않고 바로 열 수 있다. */
+/** 선택한 폴더에서 가장 최근 등록한 악보. */
 @Composable
 fun RecentSheet(item: SheetWithPractice, open: (Long) -> Unit) {
     Text(

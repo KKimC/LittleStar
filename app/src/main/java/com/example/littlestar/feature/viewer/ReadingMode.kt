@@ -39,13 +39,21 @@ internal fun ModeChooser(mode: ReadingMode, select: (ReadingMode) -> Unit, dismi
 
 /** 각 이미지 비율에 맞춰 연속 표시하고 화면을 벗어난 비트맵은 해제한다. */
 @Composable
-internal fun ContinuousPages(pages: List<SheetPage>, list: LazyListState, toggle: (Int) -> Unit) {
+internal fun ContinuousPages(
+    pages: List<SheetPage>,
+    list: LazyListState,
+    onImageError: (Int) -> Unit,
+    toggle: (Int?) -> Unit,
+) {
     val app = LocalAppContainer.current
-    LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // 쪽 내부의 clickable이 처리하지 않는 쪽 사이 여백에서도 메뉴를 연다.
+    LazyColumn(Modifier.fillMaxSize().scoreTaps(true) { toggle(null) },
+        state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
             var loading by remember(page.filePath) { mutableStateOf(true) }
             val bitmap by produceState<android.graphics.Bitmap?>(null, page.filePath) {
                 value = SheetImages.load(app.sheetFileStorage.toFile(page.filePath), 3072)
+                if (value == null) onImageError(index)
                 loading = false
             }
             val image = bitmap

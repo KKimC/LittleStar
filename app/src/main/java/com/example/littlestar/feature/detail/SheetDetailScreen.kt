@@ -207,6 +207,7 @@ private fun DetailContent(
     ) {
         SheetHeader(
             detail.sheet,
+            folder = directories.firstOrNull { it.id == detail.sheet.directoryId }?.name,
             pageCount = detail.pages.size,
             onRescanPages = onRescanPages,
             onAppendPages = onAppendPages,
@@ -339,6 +340,7 @@ private fun MoveSheetDialog(
 @Composable
 private fun SheetHeader(
     sheet: SheetMusic,
+    folder: String?,
     pageCount: Int,
     onRescanPages: () -> Unit,
     onAppendPages: () -> Unit,
@@ -349,6 +351,7 @@ private fun SheetHeader(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        folder?.let { Text("저장 폴더 · $it", style = MaterialTheme.typography.bodyMedium) }
         sheet.composer?.let { composer ->
             Spacer(Modifier.height(Dimens.TinySpacing))
             Text(

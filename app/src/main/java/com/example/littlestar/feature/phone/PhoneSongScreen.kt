@@ -111,6 +111,7 @@ fun PhoneSongScreen(
     }
     val practiceTimer by viewModel.practiceTimer.collectAsState()
     val metronome by metronomeViewModel.state.collectAsState()
+    val directories by viewModel.directories.collectAsState()
     val detail = uiState.detail
     var launched by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(autoStart, detail != null) {
@@ -180,6 +181,7 @@ fun PhoneSongScreen(
             ) {
                 SongHeader(
                     title = detail.sheet.title,
+                    folder = directories.firstOrNull { it.id == detail.sheet.directoryId }?.name,
                     composer = detail.sheet.composer,
                     totalSeconds = detail.practiceSessions.sumOf { (it.durationSeconds ?: 0).toLong() },
                 )
@@ -297,6 +299,7 @@ fun PhoneSongScreen(
 private fun SongHeader(
     title: String,
     composer: String?,
+    folder: String?,
     totalSeconds: Long,
 ) {
     Column {
@@ -305,6 +308,7 @@ private fun SongHeader(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
+        folder?.let { Text("저장 폴더 · $it", style = MaterialTheme.typography.bodyMedium) }
         composer?.let {
             Spacer(Modifier.height(2.dp))
             Text(

@@ -83,7 +83,13 @@ class SheetGesturesTest {
         return bitmap
     }
 
-    private fun withScore(mode: AppMode, images: List<ByteArray>? = null, verify: (String) -> Unit) {
+    private fun withScore(
+        mode: AppMode,
+        images: List<ByteArray>? = null,
+        song: String? = null,
+        usePrintFolder: Boolean = false,
+        verify: (String) -> Unit,
+    ) {
         assumeTrue(args.getString("scoreGestures") == "true")
         val app = (ui.activity.application as PianoFlowApplication).container
         val settings = app.settingsRepository
@@ -91,10 +97,16 @@ class SheetGesturesTest {
         settings.setViewerMode("AUTO")
         val oldMode = settings.currentAppMode()
         val oldDirectory = runBlocking { settings.selectedDirectory.first() }
-        val title = "Etude-${System.currentTimeMillis()}"
-        val dir = runBlocking { app.getSheetsUseCase.addDirectory(title) }
+        check(!app.syncAuth.isSignedIn())
+        val folder = "Etude-${System.currentTimeMillis()}"
+        val title = song ?: folder
+        val dir = runBlocking {
+            if (usePrintFolder) app.sheetRepository.observeDirectories().first().single { it.name == "프린트 악보" }.id
+            else app.getSheetsUseCase.addDirectory(folder)
+        }
+        var added: Long? = null
         try {
-            runBlocking {
+            added = runBlocking {
                 settings.setAppMode(mode)
                 app.getSheetsUseCase.selectDirectory(dir)
                 app.saveScannedSheetUseCase(title, null, dir, images ?: (1..7).map(::score))
@@ -105,7 +117,8 @@ class SheetGesturesTest {
                 settings.setViewerMode(oldViewer)
                 oldMode?.let { settings.setAppMode(it) }
                 oldDirectory?.let { settings.selectDirectory(it) }
-                app.deleteDirectoryUseCase(dir)
+                if (usePrintFolder) added?.let { app.deleteSheetUseCase(it) }
+                else app.deleteDirectoryUseCase(dir)
             }
         }
     }
@@ -127,7 +140,9 @@ class SheetGesturesTest {
                     else hasText(title) and hasText("2쪽") and hasClickAction()
                 find(source).performScrollTo().performClick()
                 find(hasText(if (phone) "전체 화면 악보 보기" else "연습 시작")).performScrollTo().performClick()
-                page(1).performTouchInput { click(center) }
+                page(1)
+                if (ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) page(2)
+                ui.onRoot().performTouchInput { click(center) }
                 if (phone) find(hasText("시작") and hasClickAction()).performClick()
                 find(hasText("보기 방식")).performClick()
                 find(hasText("세로 연속")).performClick()
@@ -145,6 +160,78 @@ class SheetGesturesTest {
                 ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
                 ui.waitForIdle()
             }
+        }
+    }
+
+    @Test fun centerOfViewportDuringPractice() {
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        withScore(mode, (1..3).map(::score), "Sonatine in G major") { title ->
+            find(hasText("최근 등록 · $title  (3쪽)")).performScrollTo().performClick()
+            find(hasText("저장 폴더 · Etude-", substring = true)).assertExists()
+            find(hasText(if (landscape) "연습 시작" else "전체 화면 악보 보기")).performScrollTo().performClick()
+            page(1)
+            if (landscape) page(2)
+            fun middle() = ui.onRoot().performTouchInput { click(center) }
+            if (!landscape) {
+                middle()
+                find(hasText("시작") and hasClickAction()).performClick()
+                middle()
+                ui.waitForIdle()
+            }
+            capture("center-before")
+            middle()
+            capture("center-after")
+            find(hasText("종료") and hasClickAction()).assertIsDisplayed()
+            page(1)
+            middle()
+            ui.waitForIdle()
+            ui.onNodeWithText("종료").assertDoesNotExist()
+            repeat(if (landscape) 1 else 2) {
+                ui.onRoot().performTouchInput { click(center.copy(x = width * .94f)) }
+                ui.waitForIdle()
+            }
+            page(3)
+            middle()
+            find(hasText("종료") and hasClickAction()).assertIsDisplayed()
+            page(3)
+            find(hasText("종료") and hasClickAction()).performClick()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasText(if (landscape) "연습 시작" else "전체 화면 악보 보기")).assertExists()
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasContentDescription("설정") and hasClickAction()).performClick()
+            find(hasText("진단 기록 보기")).performScrollTo().performClick()
+            val log = find(hasText("TAP_MENU", substring = true))
+            log.assert(hasText("기타 폴더", substring = true))
+                .assert(hasText(if (landscape) "SPREAD landscape" else "SINGLE portrait", substring = true))
+                .assert(!hasText(title, substring = true))
+                .assert(!hasText("Etude-", substring = true))
+            find(hasText("진단 파일 저장")).assertIsDisplayed()
+            if (args.getString("saveDiagnostics") == "true") {
+                find(hasText("진단 파일 저장")).performClick()
+                // 시스템 파일 선택기가 앞에 있는 동안에는 앱의 Compose 루트가 없다.
+                ui.waitUntil(30_000) {
+                    ui.onAllNodesWithText("저장했어요. 진단이 필요할 때만 파일을 공유하세요.")
+                        .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+                }
+            } else find(hasText("닫기") and hasAnyAncestor(isDialog())).performClick()
+        }
+    }
+
+    @Test fun recentBelongsToSelectedDirectory() {
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        withScore(mode, listOf(score(1)), "Sonatine in G major", usePrintFolder = true) { title ->
+            val latest = "최근 등록 · $title  (1쪽)"
+            find(hasText(latest)).performScrollTo()
+            find(hasText("간추린 체르니 100") and hasClickAction()).performScrollTo().performClick()
+            find(hasText("간추린 체르니 1번 곡") and hasClickAction()).performScrollTo()
+            capture("folder")
+            ui.onNodeWithText(latest).assertDoesNotExist()
+            ui.onNodeWithText(title).assertDoesNotExist()
+            find(hasText("프린트 악보") and hasClickAction()).performScrollTo().performClick()
+            find(hasText(latest)).performScrollTo().performClick()
+            find(hasText("저장 폴더 · 프린트 악보")).assertIsDisplayed()
         }
     }
 
@@ -348,7 +435,8 @@ class SheetGesturesTest {
             page(1)
             ui.onNodeWithText("종료").assertDoesNotExist()
         }
-        page(1).performTouchInput { click(Offset(width * 0.8f, center.y)) }
+        // 펼침에서는 오른쪽 페이지의 바깥쪽을 눌러야 다음 장으로 넘어간다.
+        page(step).performTouchInput { click(Offset(width * 0.8f, center.y)) }
         page(1 + step).performTouchInput { click(Offset(width * 0.2f, center.y)) }
         page(1)
         pinch(true)

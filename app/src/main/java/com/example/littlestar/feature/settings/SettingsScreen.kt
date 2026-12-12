@@ -146,6 +146,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             CoachCard()
             SyncSettingsCard()
+            DiagnosticsCard()
 
             if (BuildConfig.DEBUG) {
                 PianoCard {
