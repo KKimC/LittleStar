@@ -9,6 +9,7 @@ import com.example.littlestar.data.repository.SharedPrefsSettingsRepository
 import com.example.littlestar.data.repository.StudyRepository
 import com.example.littlestar.data.audio.MetronomePlayer
 import com.example.littlestar.data.storage.BackupManager
+import com.example.littlestar.data.storage.CoachFile
 import com.example.littlestar.data.storage.HanonImporter
 import com.example.littlestar.data.storage.InkStorage
 import com.example.littlestar.data.storage.RecordingFileStorage
@@ -73,6 +74,7 @@ class AppContainer(
     // Firebase 증분 동기화
     val syncPreferences = SyncPreferences(userData)
     val syncAuth = SyncAuth(appContext, firebase)
+    val coach = CoachFile(userData, study.state, scope, syncAuth::uid)
     private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
         DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage))

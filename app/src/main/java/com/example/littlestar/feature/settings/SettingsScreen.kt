@@ -144,6 +144,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SettingRow(label = "연습 종료 시 알림", enabled = false)
             }
 
+            CoachCard()
             SyncSettingsCard()
 
             if (BuildConfig.DEBUG) {
