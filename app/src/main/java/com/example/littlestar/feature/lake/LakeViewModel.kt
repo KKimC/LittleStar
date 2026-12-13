@@ -73,7 +73,7 @@ internal class LakeViewModel(val app: AppContainer) : ViewModel() {
             val badge = a.badges.filter { !it.quiet && it.date == a.today && it.id.startsWith("L") }
                 .filter { app.study.claimLake("badge-${it.id}") }.firstOrNull()
             val label = when {
-                shape -> "${a.current.shape} 완성 · 열두 별이 이은 밤"
+                shape -> "${a.current.shape} 완성"
                 birth -> "오늘의 별이 떴어요"
                 old > 0 -> "오늘 연습에 ${duration(day.net - old)} 추가"
                 else -> "오늘 연습 ${duration(day.net)} 기록"

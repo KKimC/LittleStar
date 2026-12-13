@@ -138,7 +138,8 @@ private fun LakePages(vm: LakeViewModel, a: LakeArchive, level: Int, initial: St
                             140.dp * (LocalDensity.current.fontScale - 1f).coerceAtLeast(0f)),
                         when {
                             sky.count == 0 -> "이달의 호수"
-                            sky.complete -> "열두 별이 이은 밤  ·  물결 ${sky.count - 12}개"
+                            sky.count == 12 -> null
+                            sky.complete -> "물결 ${sky.count - 12}개"
                             else -> "별을 눌러 그날의 연주를 열어 보세요"
                         }, date, select = { if (it.size == 1) openDate(it.first()) else candidates = it })
                     if (sky.count > 0) FlowRow {

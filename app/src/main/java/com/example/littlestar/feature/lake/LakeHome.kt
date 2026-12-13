@@ -76,14 +76,14 @@ internal fun LakeHome(wide: Boolean = false) {
         a.welcome != null -> "다시 만나 반가워요. 지난 별들은 그대로 있어요."
         sky.count == 0 -> "오늘 한 소절부터 시작해요"
         sky.count == 11 -> "다음 별이 ${sky.shape}를 완성해요"
-        sky.count == 12 -> "열두 별이 이은 밤"
+        sky.count == 12 -> null
         sky.complete -> "호수에 물결이 이어져요"
         else -> "하루에 별 하나"
     }
     val onOpen = { vm.finish.value = null; nav.lake() }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Scene(sky, Modifier.fillMaxWidth().height(height).clickable(onClickLabel = "밤하늘 보기") { onOpen() },
-            "$hint   ›", celebration = result, reduce = reduced, visible = level >= 2)
+            hint?.let { "$it   ›" }, celebration = result, reduce = reduced, visible = level >= 2)
         if (result != null) {
             Text(listOfNotNull(result.badge?.takeIf { level >= 3 }, a.byDate[a.today]?.songs?.entries?.joinToString("  ·  ") {
                 "${a.state.byId[it.key]?.title ?: "악보"} ${duration(it.value)}"

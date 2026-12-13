@@ -82,7 +82,7 @@ internal fun Stars(sky: Sky, modifier: Modifier, selected: LocalDate? = null, mi
 }
 
 @Composable
-internal fun Scene(sky: Sky, modifier: Modifier, caption: String, selected: LocalDate? = null,
+internal fun Scene(sky: Sky, modifier: Modifier, caption: String?, selected: LocalDate? = null,
                    celebration: Finish? = null, reduce: Boolean = true, visible: Boolean = true,
                    select: ((List<LocalDate>) -> Unit)? = null) {
     val context = LocalContext.current
@@ -113,7 +113,7 @@ internal fun Scene(sky: Sky, modifier: Modifier, caption: String, selected: Loca
             if (visible) Stars(sky, Modifier.fillMaxWidth().weight(1f).testTag("lake-stars"),
                 selected, birthMs = { time.value }, select = select)
             else Spacer(Modifier.weight(1f))
-            Text(caption, color = ink, style = MaterialTheme.typography.bodyMedium)
+            if (caption != null) Text(caption, color = ink, style = MaterialTheme.typography.bodyMedium)
         }
         if (motion && time.isRunning) {
             val scope = rememberCoroutineScope()
