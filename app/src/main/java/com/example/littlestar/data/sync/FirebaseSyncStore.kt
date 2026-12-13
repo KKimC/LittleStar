@@ -131,7 +131,11 @@ class FirebaseSyncStore(
         val key = "$collection/$remoteId"
         val seen = maxOf(observed[key] ?: 0L, sinceByCollection[collection] ?: 0L)
         val stamp = fs.runTransaction { tx ->
-            val prior = tx.get(doc).getLong("updatedAt") ?: 0L
+            val current = tx.get(doc)
+            val prior = current.getLong("updatedAt") ?: 0L
+            if (collection == SyncTable.SESSION.collection && fields["deletedAt"] == null) {
+                check(current.getLong("deletedAt") == null) { "삭제된 연습 기록이에요. 변경 사항을 다시 확인합니다." }
+            }
             if (collection !in setOf("devices", "backups", "pageVersions", "conflicts", "practicePosition", "lessons")) {
                 check(prior <= seen) { "상대 기기의 새 변경이 있어 다시 확인합니다." }
             }

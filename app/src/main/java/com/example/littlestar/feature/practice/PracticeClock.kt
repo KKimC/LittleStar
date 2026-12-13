@@ -1,6 +1,7 @@
 package com.example.littlestar.feature.practice
 
 import android.os.SystemClock
+import com.example.littlestar.domain.lake.ActiveTrace
 import com.example.littlestar.domain.model.Outcome
 import com.example.littlestar.domain.model.Exercise
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,9 @@ class PracticeClock(
 ) {
     private var active: Deferred<PracticeSession>? = null
     private var ticker: Job? = null
+    private var trace = ActiveTrace()
+    val star = MutableStateFlow(false)
+    private var nextSave = 15_000L
     private var startMs = 0L
 
     val record = MutableStateFlow(Outcome())
@@ -39,14 +43,37 @@ class PracticeClock(
         if (active == null) return
         val now = SystemClock.elapsedRealtime()
         if (paused.value) totalRestMs += now - pauseMs else pauseMs = now
+        if (paused.value) trace.resume(now - startMs) else trace.pause(now - startMs)
         paused.value = !paused.value
+        checkpoint(now)
         study.diagnostics.event(if (paused.value) com.example.littlestar.core.util.AppDiagnostics.Event.PRACTICE_PAUSE
             else com.example.littlestar.core.util.AppDiagnostics.Event.PRACTICE_RESUME, sheetId)
+    }
+
+    private fun checkpoint(now: Long) {
+        val pending = active ?: return
+        val offset = now - startMs
+        val net = offset - rest(now)
+        if (net <= 0) return
+        val saved = trace.snapshot(offset)
+        nextSave = minOf(net + 15_000, (net / 60_000 + 1) * 60_000)
+        scope.launch {
+            val row = pending.await()
+            val left = study.checkpoint(row.copy(endedAt = row.startedAt + offset,
+                durationSeconds = (net / 1000).toInt(), lakeTrace = saved))
+            if (active === pending && left != null) {
+                star.value = left == 0L
+                if (left > 0) nextSave = minOf(nextSave, net + left)
+            }
+        }
     }
 
     fun start() {
         if (active != null) return
         startMs = SystemClock.elapsedRealtime()
+        trace = ActiveTrace()
+        star.value = false
+        nextSave = 15_000
         task = study.notebook.selection.value[sheetId]
         record.value = Outcome()
         totalRestMs = 0
@@ -54,7 +81,7 @@ class PracticeClock(
         val session = PracticeSession(
             id = 0, sheetMusicId = sheetId, startedAt = System.currentTimeMillis(),
             startedRealtimeMs = startMs, endedAt = null, durationSeconds = null,
-            dailyMemo = null, status = PracticeSessionStatus.RUNNING,
+            dailyMemo = null, status = PracticeSessionStatus.RUNNING, lakeTrace = trace.snapshot(0),
         )
         active = scope.async {
             study.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.PRACTICE_START, sheetId) {
@@ -65,7 +92,9 @@ class PracticeClock(
         ticker = scope.launch {
             while (isActive) {
                 delay(1_000)
-                onTick(true, elapsed())
+                val now = SystemClock.elapsedRealtime()
+                if (!paused.value && now - startMs - rest(now) >= nextSave) checkpoint(now)
+                onTick(true, elapsed(now))
             }
         }
     }
@@ -77,8 +106,9 @@ class PracticeClock(
         val pending = active ?: return
         active = null
         ticker?.cancel()
-        val endedAt = System.currentTimeMillis()
         val end = SystemClock.elapsedRealtime()
+        val offset = end - startMs
+        val saved = trace.snapshot(offset)
         val seconds = elapsed(end)
         val result = record.value.copy(restSeconds = (rest(end) / 1000).toInt())
         val currentTask = task
@@ -86,7 +116,7 @@ class PracticeClock(
         onTick(false, seconds)
         val session = pending.await()
         study.logSession(session.copy(
-            endedAt = endedAt, durationSeconds = seconds.toInt(),
+            endedAt = session.startedAt + offset, durationSeconds = seconds.toInt(), lakeTrace = saved,
             dailyMemo = memo?.takeIf { it.isNotBlank() }, status = PracticeSessionStatus.COMPLETED,
         ), tempo, currentTask, result)
     }

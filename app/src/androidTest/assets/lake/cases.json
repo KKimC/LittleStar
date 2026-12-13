@@ -1,0 +1,269 @@
+{
+  "version": "lake-1",
+  "month": "2026-12",
+  "zone": "Asia/Seoul",
+  "monthly": [
+    {
+      "n": 0,
+      "edges": 0,
+      "complete": false,
+      "core": 0,
+      "ripple1": 0,
+      "ripple2": 0
+    },
+    {
+      "n": 1,
+      "edges": 0,
+      "complete": false,
+      "core": 1,
+      "ripple1": 0,
+      "ripple2": 0
+    },
+    {
+      "n": 3,
+      "edges": 2,
+      "complete": false,
+      "core": 3,
+      "ripple1": 0,
+      "ripple2": 0
+    },
+    {
+      "n": 11,
+      "edges": 12,
+      "complete": false,
+      "core": 11,
+      "ripple1": 0,
+      "ripple2": 0
+    },
+    {
+      "n": 12,
+      "edges": 14,
+      "complete": true,
+      "core": 12,
+      "ripple1": 0,
+      "ripple2": 0
+    },
+    {
+      "n": 13,
+      "edges": 14,
+      "complete": true,
+      "core": 12,
+      "ripple1": 1,
+      "ripple2": 0
+    },
+    {
+      "n": 22,
+      "edges": 23,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 0
+    },
+    {
+      "n": 23,
+      "edges": 23,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 1
+    },
+    {
+      "n": 28,
+      "edges": 28,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 6
+    },
+    {
+      "n": 29,
+      "edges": 29,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 7
+    },
+    {
+      "n": 30,
+      "edges": 30,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 8
+    },
+    {
+      "n": 31,
+      "edges": 31,
+      "complete": true,
+      "core": 12,
+      "ripple1": 10,
+      "ripple2": 9
+    }
+  ],
+  "spans": [
+    {
+      "id": "threshold-below",
+      "intervals": [
+        [
+          0,
+          59999
+        ]
+      ],
+      "ms": [
+        59999
+      ],
+      "stars": [
+        0
+      ]
+    },
+    {
+      "id": "threshold-equal",
+      "intervals": [
+        [
+          0,
+          60000
+        ]
+      ],
+      "ms": [
+        60000
+      ],
+      "stars": [
+        1
+      ]
+    },
+    {
+      "id": "split",
+      "intervals": [
+        [
+          0,
+          40000
+        ],
+        [
+          60000,
+          80000
+        ]
+      ],
+      "ms": [
+        60000
+      ],
+      "stars": [
+        1
+      ]
+    },
+    {
+      "id": "overlap",
+      "intervals": [
+        [
+          0,
+          600000
+        ],
+        [
+          300000,
+          900000
+        ]
+      ],
+      "ms": [
+        900000
+      ],
+      "stars": [
+        1
+      ]
+    },
+    {
+      "id": "repeat",
+      "intervals": [
+        [
+          0,
+          600000
+        ],
+        [
+          0,
+          600000
+        ]
+      ],
+      "ms": [
+        600000
+      ],
+      "stars": [
+        1
+      ]
+    },
+    {
+      "id": "midnight-short",
+      "intervals": [
+        [
+          86370000,
+          86430000
+        ]
+      ],
+      "ms": [
+        30000,
+        30000
+      ],
+      "stars": [
+        0,
+        0
+      ]
+    },
+    {
+      "id": "midnight-full",
+      "intervals": [
+        [
+          86340000,
+          86460000
+        ]
+      ],
+      "ms": [
+        60000,
+        60000
+      ],
+      "stars": [
+        1,
+        1
+      ]
+    }
+  ],
+  "note": "spans는 서울 2026-12-01 자정부터 경과한 ms 기준, [시작,끝). 이미 휴식을 뺀 구간이다.",
+  "moves": [
+    {
+      "days": [
+        3,
+        12,
+        27
+      ],
+      "remove": 12,
+      "datesAfter": [
+        3,
+        27
+      ],
+      "pointsAfter": [
+        [
+          27,
+          93
+        ],
+        [
+          54,
+          68
+        ]
+      ],
+      "edgesAfter": [
+        [
+          0,
+          1
+        ]
+      ]
+    }
+  ],
+  "sizing": [
+    {
+      "month": 12,
+      "index": 0,
+      "width": 640,
+      "height": 360,
+      "expected": [
+        120.5,
+        139.5
+      ]
+    }
+  ]
+}

@@ -12,6 +12,11 @@ import java.io.File
  */
 class AudioRecorder(private val context: Context) {
 
+    companion object {
+        private val active = java.util.concurrent.atomic.AtomicInteger()
+        val recording get() = active.get() > 0
+    }
+
     private var recorder: MediaRecorder? = null
     private var startRealtimeMs: Long = 0L
 
@@ -40,6 +45,7 @@ class AudioRecorder(private val context: Context) {
         }
 
         recorder = newRecorder
+        active.incrementAndGet()
         startRealtimeMs = SystemClock.elapsedRealtime()
     }
 
@@ -50,6 +56,7 @@ class AudioRecorder(private val context: Context) {
         val ok = runCatching { recorder.stop() }.isSuccess
         recorder.release()
         this.recorder = null
+        active.decrementAndGet()
         return if (ok) durationSeconds.coerceAtLeast(1) else 0
     }
 
@@ -59,5 +66,6 @@ class AudioRecorder(private val context: Context) {
         runCatching { recorder.stop() }
         recorder.release()
         this.recorder = null
+        active.decrementAndGet()
     }
 }

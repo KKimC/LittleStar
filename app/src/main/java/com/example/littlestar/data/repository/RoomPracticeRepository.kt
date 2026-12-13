@@ -36,6 +36,10 @@ class RoomPracticeRepository(
     }
 
     override suspend fun interruptRunningSessions() {
+        for (row in practiceSessionDao.recoverable()) {
+            practiceSessionDao.update(row.copy(status = com.example.littlestar.domain.model.PracticeSessionStatus.COMPLETED))
+            changed(row.sheetMusicId, "중단 전까지 연습 기록 복구")
+        }
         practiceSessionDao.interruptAllRunning()
     }
 }

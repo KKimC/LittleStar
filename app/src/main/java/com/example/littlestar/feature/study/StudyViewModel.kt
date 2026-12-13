@@ -129,6 +129,12 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
         if (restart) {
             study.notebook.save(Exercise(0, EntryType.ROUTINE_START, "처음부터 연습", id = "routine-start"))
         }
+        val at = System.currentTimeMillis()
+        app.appScope.launch {
+            try { study.snapshotRoutine(songs, latest.goal, at) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { error.value = "연습 시작 당시의 목표를 저장하지 못했어요." }
+        }
         open(songs.map { it.id }.toLongArray())
     }
 

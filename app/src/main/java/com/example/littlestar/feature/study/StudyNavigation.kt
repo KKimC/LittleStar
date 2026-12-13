@@ -64,6 +64,10 @@ class StudyNavigation(private val nav: NavHostController, val phone: Boolean) {
         nav.navigate(Routes.practiceViewer(id, true)) { popUpTo(Routes.PRACTICE_VIEWER) { inclusive = true } }
         if (ids != null) nav.currentBackStackEntry?.savedStateHandle?.set(ROUTINE_IDS, ids)
     }
+    fun lake(view: String = "current") {
+        nav.navigate(Routes.LAKE) { launchSingleTop = true }
+        nav.currentBackStackEntry?.savedStateHandle?.set("lakeView", view)
+    }
     fun settings() = nav.navigate(Routes.SETTINGS)
     fun back() { nav.popBackStack() }
 }
@@ -86,6 +90,9 @@ private const val OPEN_LESSON = "openLessonEditor"
 private const val NEW_LESSON_SHEET = "newLessonSheet"
 
 fun NavGraphBuilder.studyGraph() {
+    composable(Routes.LAKE) { entry ->
+        com.example.littlestar.feature.lake.LakeScreen(entry.savedStateHandle["lakeView"] ?: "current")
+    }
     composable(Routes.SCANNER) { entry ->
         val nav = LocalStudyNav.current
         ScannerScreen(onBack = nav::back, onSaved = nav::onScanned,

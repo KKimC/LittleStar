@@ -7,6 +7,7 @@ package com.example.littlestar.core.navigation
 object Routes {
     const val DASHBOARD = "dashboard"
     const val SETTINGS = "settings"
+    const val LAKE = "lake"
     const val SCANNER = "scanner"
 
     const val SCANNER_REPLACE = "scanner_replace/{sheetId}"

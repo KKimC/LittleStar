@@ -173,6 +173,7 @@ internal class LessonInbox(
                 archives.forEach { it.delete() }
                 throw e
             }
+            if (data.changes.any { it.stage == Stage.PASS }) study.localLesson.value = data.id
             files.removePages(preview.targets.flatMap { it.originals }.map { it.filePath })
             sync()
         }

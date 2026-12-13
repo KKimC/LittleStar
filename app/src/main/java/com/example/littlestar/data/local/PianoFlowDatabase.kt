@@ -37,7 +37,7 @@ import kotlinx.coroutines.launch
         SyncStateEntity::class,
         CloudRow::class, PlanRow::class, GoalRow::class, LessonRow::class, LessonItemRow::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -72,7 +72,7 @@ abstract class PianoFlowDatabase : RoomDatabase() {
 
         private fun build(context: Context): PianoFlowDatabase =
             Room.databaseBuilder(context, PianoFlowDatabase::class.java, context.getDatabasePath(DB_NAME).absolutePath)
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .addCallback(object : RoomDatabase.Callback() {
                     // onOpen은 DB를 열 때마다 호출된다. SeedData.seed가 내부에서
                     // count 검사를 하므로 데이터가 없을 때만 시드된다.

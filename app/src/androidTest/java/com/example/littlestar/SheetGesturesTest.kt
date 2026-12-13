@@ -128,6 +128,148 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun lakeClockWithRest() {
+        val wide = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val app = (ui.activity.application as PianoFlowApplication).container
+        fun tap(label: String) {
+            val button = find(hasText(label) and hasClickAction())
+            if (!button.isDisplayed()) button.performScrollTo()
+            button.performClick()
+        }
+        withScore(if (wide) AppMode.TABLET else AppMode.PHONE, listOf(score(1)), "슬로 연습") { title ->
+            val id = runBlocking {
+                val song = app.study.state.first().songs.single { it.title == title }.id
+                check(app.study.editRoutine(null, song, 10))
+                song
+            }
+            tap("오늘의 연습 시작")
+            if (wide) page(1).performTouchInput { click(center) }
+            find(hasText("휴식")).performScrollTo()
+            Thread.sleep(2200)
+            tap("휴식")
+            Thread.sleep(2800)
+            tap("연습 재개")
+            ui.waitUntil(74_000) { ui.onAllNodes(hasContentDescription("오늘의 별 기록됨")).fetchSemanticsNodes().isNotEmpty() }
+            val star = find(hasContentDescription("오늘의 별 기록됨"))
+            if (!star.isDisplayed()) star.performScrollTo()
+            star.assertIsDisplayed()
+            capture("lake-clock")
+            tap("종료")
+            val saved = runBlocking { app.study.state.first { it.perSong[id]?.size == 1 }.perSong.getValue(id).single() }
+            val day = com.example.littlestar.domain.lake.lakeDays(listOf(saved)).single()
+            check(day.star && day.net in 60_000L..80_000L)
+            check(requireNotNull(saved.endedAt) - saved.startedAt - day.net >= 2600L)
+            check(requireNotNull(saved.lakeTrace).contains(','))
+            ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasText("별 1개", substring = true)).assertExists()
+        }
+    }
+
+    @Test fun lakeJourney() {
+        val wide = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val zone = com.example.littlestar.domain.lake.lakeZone
+        val today = java.time.LocalDate.now(zone)
+        val month = java.time.YearMonth.from(today)
+        val atlas = com.example.littlestar.data.storage.readAtlas(ui.activity.assets)
+        val days = minOf(12, today.dayOfMonth)
+        fun tap(text: String) {
+            val node = find(hasText(text) and hasClickAction())
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.performClick()
+        }
+        withScore(if (wide) AppMode.TABLET else AppMode.PHONE, listOf(score(1), score(2)), "Sonatina in G Major") { title ->
+            val traces = runBlocking {
+                val song = app.study.state.first().songs.single { it.title == title }.id
+                check(app.study.editRoutine(null, song, 10))
+                val sessions = (1..days).map { d ->
+                    val at = month.atDay(d).atStartOfDay(zone).plusHours(1).toInstant().toEpochMilli()
+                    val session = PracticeSession(0, song, at, 0, at + 300_000, 300,
+                        "${d}일에 연습한 왼손 반주", PracticeSessionStatus.COMPLETED, 84, "5~8마디", "왼손", 3,
+                        "${java.util.UUID.randomUUID()}|0:300000")
+                    app.practiceRepository.insertSession(session)
+                    session
+                }
+                // 사람의 녹음을 기기에 남기지 않기 위해 테스트용 4초 음원만 생성한다.
+                val bytes = java.nio.ByteBuffer.allocate(64044).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                bytes.put("RIFF".toByteArray()).putInt(64036).put("WAVEfmt ".toByteArray()).putInt(16)
+                    .putShort(1).putShort(1).putInt(8000).putInt(16000).putShort(2).putShort(16)
+                    .put("data".toByteArray()).putInt(64000)
+                repeat(32000) { bytes.putShort((kotlin.math.sin(it * .345575) * 1000).toInt().toShort()) }
+                val path = app.recordingFileStorage.newRelativePath(song)
+                app.recordingFileStorage.prepareFile(path).writeBytes(bytes.array())
+                app.recordingRepository.insertRecording(com.example.littlestar.domain.model.Recording(
+                    0, song, path, 4, sessions.first().startedAt + 1000, true))
+                val old = month.minusYears(5).atDay(1).atStartOfDay(zone).plusHours(2).toInstant().toEpochMilli()
+                app.practiceRepository.insertSession(sessions.first().copy(startedAt = old, endedAt = old + 300000,
+                    dailyMemo = "다섯 해 전 메모", lakeTrace = "${java.util.UUID.randomUUID()}|0:300000"))
+                val earlier = path.removeSuffix(".m4a") + "-early.m4a"
+                app.recordingFileStorage.prepareFile(earlier).writeBytes(bytes.array())
+                app.recordingRepository.insertRecording(com.example.littlestar.domain.model.Recording(
+                    0, song, earlier, 4, old + 1000, false))
+                sessions
+            }
+            find(hasText("${month.monthValue}월  ·  별 ${days}개", substring = true)).assertExists()
+            val button = find(hasText("오늘의 연습 시작"))
+            if (ui.activity.resources.configuration.fontScale < 1.5f) button.assertIsDisplayed()
+            else {
+                button.performScrollTo().assertIsDisplayed()
+                find(hasText(atlas.templates[month.monthValue - 1].name)).performScrollTo()
+            }
+            capture("lake-home")
+            find(hasText(atlas.templates[month.monthValue - 1].name)).performClick()
+            val sky = atlas.project(month, com.example.littlestar.domain.lake.lakeDays(traces))
+            val canvas = find(hasTestTag("lake-stars"))
+            canvas.performTouchInput {
+                val p = sky.positions.first().fit(width.toFloat(), height.toFloat())
+                click(Offset(p.x, p.y))
+            }
+            ui.waitUntil(5000) {
+                ui.onAllNodes(hasText("날짜 선택") or hasText("1일에 연습한 왼손 반주")).fetchSemanticsNodes().isNotEmpty()
+            }
+            if (ui.onAllNodes(hasText("날짜 선택")).fetchSemanticsNodes().isNotEmpty()) {
+                find(hasText("월 1일 ", substring = true) and hasAnyAncestor(isDialog())).performClick()
+            }
+            find(hasText("1일에 연습한 왼손 반주")).assertExists()
+            tap("녹음 듣기")
+            find(hasText("재생 중지")).assertIsDisplayed()
+            capture("lake-play")
+            tap("재생 중지")
+            find(hasText("녹음 듣기")).assertIsDisplayed()
+            ui.waitForIdle()
+            tap("기록 삭제")
+            find(hasText("이달의 별 ${days}개 → ${days - 1}개", substring = true)).assertExists()
+            tap("취소")
+            tap("연간 보기")
+            capture("lake-year")
+            tap("${today.year - 5}년")
+            tap("${today.monthValue}월")
+            find(hasText("다섯 해 전 메모")).assertExists()
+            val historic = find(hasTestTag("lake-stars"))
+            historic.performTouchInput {
+                val p = sky.positions.first().fit(width.toFloat(), height.toFloat())
+                click(Offset(p.x, p.y))
+            }
+            find(hasText("다섯 해 전 메모")).assertExists()
+            tap("녹음 듣기")
+            find(hasText("재생 중지")).assertIsDisplayed()
+            capture("lake-older")
+            tap("재생 중지")
+            tap("곡의 기록 보기")
+            find(hasText("첫 녹음과 최근 녹음 듣기")).assertExists()
+            check(ui.onAllNodes(hasText("녹음 듣기")).fetchSemanticsNodes().size == 2)
+            tap("컬렉션")
+            tap("업적 보기")
+            find(hasText("첫 물빛", substring = true)).assertExists()
+            tap("리포트")
+            tap("월간 보기")
+            tap("Dots용 요약 미리보기")
+            find(hasText("복사") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
+            check(ui.onAllNodes(hasText(title, substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isEmpty())
+            tap("취소")
+        }
+    }
+
     // 로컬 QA 전용. PDF는 두 쪽짜리로 준비하고 테스트 기기 캐시에만 둔다.
     @Test fun localPdfPractice() {
         val modeName = args.getString("pdfMode")

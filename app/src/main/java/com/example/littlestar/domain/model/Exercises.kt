@@ -3,7 +3,7 @@ package com.example.littlestar.domain.model
 import java.util.UUID
 import java.time.LocalDate
 
-enum class EntryType { TASK, QUESTION, BOOKMARK, RESULT, HANON, ROUTINE_START }
+enum class EntryType { TASK, QUESTION, BOOKMARK, RESULT, HANON, ROUTINE_START, LAKE }
 
 data class Exercise(
     val song: Long,

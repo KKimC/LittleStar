@@ -13,6 +13,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.time.LocalDate
 import java.util.UUID
+import com.example.littlestar.domain.lake.*
 
 /** 과제와 악보의 관계만 저장한다. 완료한 레슨은 독립적인 시점별 기록으로 남는다. */
 class StudyRepository(
@@ -24,6 +25,59 @@ class StudyRepository(
     private val changed: () -> Unit,
 ) {
     private val dao = db.studyDao()
+    val localFinish = MutableStateFlow<Long?>(null)
+    val localLesson = MutableStateFlow<String?>(null)
+
+    /** 현재 배치를 고정해 과거 날짜에 지금의 목표를 소급 적용하지 않는다. */
+    suspend fun snapshotRoutine(songs: List<StudySong>, goal: PracticeGoal, at: Long) {
+        val key = "routine-" + UUID.randomUUID()
+        db.withTransaction {
+            songs.forEachIndexed { index, song ->
+                if (db.sheetMusicDao().getById(song.id) != null) {
+                    notebook.write(Exercise(song.id, EntryType.LAKE, goal.type.name, task = key, at = at,
+                        page = index + 1, goal = song.plan.minutes, seconds = goal.minutes * 60))
+                    db.queue(song.id, "연습 시작 목표")
+                }
+            }
+        }
+        changed()
+    }
+
+    suspend fun checkpoint(row: PracticeSession): Long? = withContext(Dispatchers.IO) {
+        val sessions = db.practiceSessionDao()
+        val end = requireNotNull(row.endedAt)
+        if (sessions.checkpoint(row.id, end, requireNotNull(row.durationSeconds), requireNotNull(row.lakeTrace)) == 0)
+            return@withContext null
+        val date = end.lakeDate()
+        val prior = sessions.between(date.atStartOfDay(lakeZone).toInstant().toEpochMilli(), end + 1)
+        val total = lakeDays(prior.map { it.toDomain() } + row.copy(status = PracticeSessionStatus.COMPLETED))
+            .lastOrNull { it.date == date }?.net ?: 0L
+        (60_000L - total).coerceAtLeast(0L)
+    }
+
+    suspend fun editMemo(id: Long, text: String) {
+        db.withTransaction {
+            val sessions = db.practiceSessionDao()
+            val row = sessions.getById(id) ?: return@withTransaction
+            val rev = (row.memoVersion?.substringBefore('-')?.toLongOrNull() ?: 0L) + 1
+            sessions.update(row.copy(dailyMemo = text.trim().ifBlank { null },
+                memoVersion = rev.toString().padStart(16, '0') + "-" + UUID.randomUUID()))
+            db.queue(row.sheetMusicId, "연습 메모")
+        }
+        changed()
+    }
+
+    // 화면에 올리기 전에 확인 키를 예약한다. 원격 수신은 localFinish를 바꾸지 않는다.
+    suspend fun claimLake(key: String): Boolean {
+        val claimed = db.withTransaction {
+            if (notebook.globalEntries().any { it.id == "seen-$key" }) return@withTransaction false
+            notebook.write(Exercise(0, EntryType.LAKE, "", id = "seen-$key"))
+            db.queue(0, "별빛 호수")
+            true
+        }
+        if (claimed) changed()
+        return claimed
+    }
     val notebook = PracticeNotebook(db, changed)
     val goal = dao.goal().map { it?.goal ?: initialGoal }.distinctUntilChanged()
     val plans = dao.plans().map { rows -> rows.associate { it.sheetId to it.plan } }
@@ -61,7 +115,11 @@ class StudyRepository(
 
     suspend fun get(id: Long): Plan = dao.plan(id)?.plan ?: requireNotNull(sheets.getSheet(id)).defaultPlan()
 
-    private suspend fun write(id: Long, plan: Plan) {
+    private suspend fun write(id: Long, plan: Plan, lesson: Boolean = false) {
+        val previous = get(id).stage
+        if (previous != plan.stage && !lesson) {
+            notebook.write(Exercise(id, EntryType.LAKE, plan.stage.name, task = "stage"))
+        }
         val now = System.currentTimeMillis()
         val updated = maxOf(now, (dao.plan(id)?.plan?.updatedAt ?: 0L) + 1)
         db.queue(id, "진도와 숙제")
@@ -154,7 +212,9 @@ class StudyRepository(
     }
 
     suspend fun saveLesson(date: Long, nextDay: Long?, note: String, items: List<LessonItem>) = diagnostics.measure(Operation.LESSON_SAVE, count = items.size) {
-        db.withTransaction { persistLesson(UUID.randomUUID().toString(), date, nextDay, note, items) }
+        val key = UUID.randomUUID().toString()
+        db.withTransaction { persistLesson(key, date, nextDay, note, items) }
+        if (items.any { it.stage == Stage.PASS }) localLesson.value = key
         changed()
     }
 
@@ -168,7 +228,7 @@ class StudyRepository(
             val old = get(line.sheetId)
             // 이번에 언급하지 않은 기존 피드백을 새 레슨에서 들은 말로 기록하지 않는다.
             val feedback = if (line.sheetId in keepFeedback) old.feedback else line.feedback
-            write(line.sheetId, old.copy(stage = line.stage, feedback = feedback, assignment = line.assignment))
+            write(line.sheetId, old.copy(stage = line.stage, feedback = feedback, assignment = line.assignment), lesson = true)
             LessonItemRow(key, i, line.sheetId, line.title, line.stage, line.feedback, line.assignment)
         })
     }
@@ -205,6 +265,7 @@ class StudyRepository(
                 at = session.startedAt, seconds = session.durationSeconds ?: 0, actual = actual, outcome = outcome))
             if (actual != null && p.bpm != actual) write(session.sheetMusicId, p.copy(bpm = actual))
         }
+        if (session.lakeTrace != null) localFinish.value = session.id
         changed()
     }
 }

@@ -241,7 +241,11 @@ class StudyExchangeTest {
                     cloud.position(id, 2)
                     study.change(id) { it.copy(section = "B") }
                     val repo = RoomPracticeRepository(db.practiceSessionDao())
-                    val row = PracticeSession(0, id, 2000, 0, 62000, 60, "repeat", PracticeSessionStatus.COMPLETED)
+                    val row = PracticeSession(0, id, 2000, 0, 74000, 60, "repeat", PracticeSessionStatus.COMPLETED,
+                        lakeTrace = "748a68e0-f717-45cf-b47f-d635f382bf97|0:40000,52000:72000")
+                    study.notebook.save(Exercise(0, EntryType.LAKE, "첫 겨울", id = "name-1970-01"))
+                    check(study.claimLake("star-1970-01-01"))
+                    check(!study.claimLake("star-1970-01-01"))
                     study.logSession(row.copy(id = repo.insertSession(row)), 80, task,
                         Outcome(success = 2, failed = 1, restSeconds = 12, difficulty = "어려움", bpm = 85))
                     val name = recordings.newRelativePath(id)
@@ -254,6 +258,10 @@ class StudyExchangeTest {
                     check(state.current.single().plan.assignment == "5~9마디")
                     check(state.current.single().plan.section == "A")
                     check(db.syncDao().rows("conflicts").single().payload.contains("section"))
+                    check(state.sessions.single().lakeTrace?.endsWith("0:40000,52000:72000") == true)
+                    check(com.example.littlestar.domain.lake.lakeDays(state.sessions).single().net == 60_000L)
+                    check(state.exercises.single { it.id == "name-1970-01" }.title == "첫 겨울")
+                    check(!study.claimLake("star-1970-01-01"))
                     check(state.sessions.single().bpm == 85)
                     check(state.sessions.single().hand == "왼손" && state.sessions.single().repetitions == 3)
                     val practice = state.exercises.forSong(id, EntryType.RESULT).single()

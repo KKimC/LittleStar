@@ -122,6 +122,7 @@ private fun DashboardContent(
     var selectedDateEpoch by rememberSaveable { mutableStateOf<Long?>(null) }
     val selectedDate = selectedDateEpoch?.let { LocalDate.ofEpochDay(it) }
 
+    val split = wide && com.example.littlestar.feature.lake.lakeEnabled()
     if (wide) {
         Row(
             modifier = modifier
@@ -131,11 +132,13 @@ private fun DashboardContent(
         ) {
             Column(
                 modifier = Modifier
-                    .weight(.42f)
+                    .weight(if (split) .51f else .42f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
             ) {
+                if (split) com.example.littlestar.feature.lake.LakeHome(wide = true)
                 StatsSection(
+                    showPlan = !split,
                     stats = stats,
                     recentSheet = uiState.recentSheet,
                     displayedMonth = uiState.displayedMonth,
@@ -146,7 +149,15 @@ private fun DashboardContent(
                     onNextMonth = onNextMonth,
                 )
             }
-            Column(Modifier.weight(.58f)) {
+            if (split) {
+                Column(Modifier.weight(.49f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    com.example.littlestar.feature.study.TodayPlan(split = true)
+                    Box(Modifier.fillMaxWidth().height(540.dp)) {
+                        LibrarySection(uiState, onSelectDirectory, onAddDirectory, onRenameDirectory, onDeleteDirectory, onSetSortOrder, onOpenSheet)
+                    }
+                }
+            } else Column(Modifier.weight(.58f)) {
                 LibrarySection(uiState, onSelectDirectory, onAddDirectory, onRenameDirectory, onDeleteDirectory, onSetSortOrder, onOpenSheet)
             }
         }
@@ -175,6 +186,7 @@ private fun DashboardContent(
 
 @Composable
 private fun StatsSection(
+    showPlan: Boolean = true,
     stats: DashboardStats,
     recentSheet: SheetMusic?,
     displayedMonth: YearMonth,
@@ -184,7 +196,7 @@ private fun StatsSection(
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
 ) {
-    com.example.littlestar.feature.study.TodayPlan()
+    if (showPlan) com.example.littlestar.feature.study.TodayPlan()
     recentSheet?.let { ContinueCard(it, onOpenSheet) }
     StatCard(
         label = "이번 주 누적 연습 시간",

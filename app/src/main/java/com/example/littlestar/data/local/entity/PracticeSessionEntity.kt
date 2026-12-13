@@ -35,4 +35,6 @@ data class PracticeSessionEntity(
     val section: String? = null,
     val hand: String? = null,
     val repetitions: Int? = null,
+    val lakeTrace: String? = null,
+    val memoVersion: String? = null,
 )

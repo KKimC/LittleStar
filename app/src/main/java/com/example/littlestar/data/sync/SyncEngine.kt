@@ -264,6 +264,10 @@ class SyncEngine(
         return count
     }
 
+    // 이관만으로 예전 세션 전체를 다시 업로드하지 않는다.
+    private fun String.withLake(trace: String?, version: String?) =
+        if (trace == null && version == null) this else hashOf(this, trace, version)
+
     private suspend fun pushSessions(): Int {
         val dao = db.syncDao()
         val now = System.currentTimeMillis()
@@ -280,10 +284,12 @@ class SyncEngine(
             val hash = hashOf(
                 "session", row.startedAt, row.endedAt, row.durationSeconds,
                 row.dailyMemo, row.status.name, row.bpm, row.section, row.hand, row.repetitions,
-            )
+            ).withLake(row.lakeTrace, row.memoVersion)
             val link = links[row.id]
             if (link == null || link.lastHash != hash) {
-                val remoteId = link?.remoteId ?: UUID.randomUUID().toString()
+                val remoteId = link?.remoteId ?: row.lakeTrace?.substringBefore('|')?.let {
+                    runCatching { UUID.fromString(it).toString() }.getOrNull()
+                } ?: UUID.randomUUID().toString()
                 store.upsert(
                     SyncTable.SESSION.collection,
                     remoteId,
@@ -293,6 +299,7 @@ class SyncEngine(
                         "endedAt" to row.endedAt,
                         "durationSeconds" to row.durationSeconds,
                         "dailyMemo" to row.dailyMemo,
+                        "lakeTrace" to row.lakeTrace, "memoVersion" to row.memoVersion,
                         "bpm" to row.bpm, "section" to row.section, "hand" to row.hand, "repetitions" to row.repetitions,
                         "status" to row.status.name,
                         "updatedAt" to now,
@@ -369,6 +376,10 @@ class SyncEngine(
                 link.remoteId,
                 mapOf("deletedAt" to now, "updatedAt" to now),
             )
+            if (table == SyncTable.SESSION) {
+                dao.setState(SyncStateEntity("deleted.session.${link.remoteId}", now))
+                dao.drop("memoConflict", link.remoteId)
+            }
             dao.deleteLink(table.tableName, link.localId)
             count++
         }
@@ -628,62 +639,63 @@ class SyncEngine(
 
     private suspend fun pullSessions(): Int = pullPaged(
         SyncTable.SESSION.collection, "cursor.${SyncTable.SESSION.collection}"
-    ) { rec ->
+    ) { rec -> db.withTransaction { mergeSession(rec) } }
+
+    private suspend fun mergeSession(rec: RemoteRecord): Int {
         val dao = db.syncDao()
-        val link = dao.linkForRemote(SyncTable.SESSION.tableName, rec.remoteId)
+        val table = SyncTable.SESSION.tableName
+        val sessions = db.practiceSessionDao()
+        val tombstone = "deleted.session.${rec.remoteId}"
+        // 전송 직후 연결 행을 쓰기 전에 중단되어도 UUID로 원래 세션에 다시 연결한다.
+        val link = dao.linkForRemote(table, rec.remoteId) ?: run {
+            if (runCatching { UUID.fromString(rec.remoteId).toString() }.getOrNull() == rec.remoteId) {
+                sessions.byTrace(rec.remoteId)?.let {
+                    SyncLinkEntity(table, it.id, rec.remoteId, "", false).also { found -> dao.upsertLink(found) }
+                }
+            } else null
+        }
         if (rec.deletedAt != null) {
+            dao.setState(SyncStateEntity(tombstone, rec.updatedAt))
+            dao.drop("memoConflict", rec.remoteId)
             link?.let {
-                db.practiceSessionDao().deleteById(it.localId)
-                dao.deleteLink(SyncTable.SESSION.tableName, it.localId)
+                sessions.deleteById(it.localId)
+                dao.deleteLink(table, it.localId)
             }
-            return@pullPaged 0
+            return 0
         }
-        val localSheetId = localSheet(rec) ?: return@pullPaged 0
-        val startedAt = rec.fields.num("startedAt")?.toLong()
-            ?: run { Log.d(TAG, "session skip(no startedAt)"); return@pullPaged 0 }
-        val endedAt = rec.fields.num("endedAt")?.toLong()
-        val durationSeconds = rec.fields.num("durationSeconds")?.toInt()
-        val dailyMemo = rec.fields.str("dailyMemo")
-        val status = rec.fields.str("status")
-            ?.let { runCatching { PracticeSessionStatus.valueOf(it) }.getOrNull() }
-            ?: PracticeSessionStatus.COMPLETED
-        val bpm = rec.fields.num("bpm")?.toInt()
-        val section = rec.fields.str("section")
-        val hand = rec.fields.str("hand")
-        val repetitions = rec.fields.num("repetitions")?.toInt()
-        val hash = hashOf("session", startedAt, endedAt, durationSeconds, dailyMemo, status.name, bpm, section, hand, repetitions)
+        if (dao.getState(tombstone) != null) return 0
+        val sheet = localSheet(rec) ?: return 0
+        val fields = rec.fields
+        val row = PracticeSessionEntity(
+            id = link?.localId ?: 0L, sheetMusicId = sheet, startedRealtimeMs = 0L,
+            startedAt = fields.num("startedAt")?.toLong() ?: return 0,
+            endedAt = fields.num("endedAt")?.toLong(), durationSeconds = fields.num("durationSeconds")?.toInt(),
+            dailyMemo = fields.str("dailyMemo"), bpm = fields.num("bpm")?.toInt(),
+            section = fields.str("section"), hand = fields.str("hand"),
+            repetitions = fields.num("repetitions")?.toInt(), lakeTrace = fields.str("lakeTrace"),
+            memoVersion = fields.str("memoVersion"),
+            status = PracticeSessionStatus.entries.find { it.name == fields.str("status") } ?: PracticeSessionStatus.COMPLETED,
+        )
+        val hash = hashOf("session", row.startedAt, row.endedAt, row.durationSeconds, row.dailyMemo,
+            row.status.name, row.bpm, row.section, row.hand, row.repetitions).withLake(row.lakeTrace, row.memoVersion)
         if (link == null) {
-            val localId = db.practiceSessionDao().insert(
-                PracticeSessionEntity(
-                    sheetMusicId = localSheetId,
-                    startedAt = startedAt,
-                    startedRealtimeMs = 0L,
-                    endedAt = endedAt,
-                    durationSeconds = durationSeconds,
-                    dailyMemo = dailyMemo,
-                    bpm = bpm, section = section, hand = hand, repetitions = repetitions,
-                    status = status,
-                )
-            )
-            dao.upsertLink(SyncLinkEntity(SyncTable.SESSION.tableName, localId, rec.remoteId, hash, false))
-        } else {
-            if (link.lastHash == hash) return@pullPaged 0
-            db.practiceSessionDao().update(
-                PracticeSessionEntity(
-                    id = link.localId,
-                    sheetMusicId = localSheetId,
-                    startedAt = startedAt,
-                    startedRealtimeMs = 0L,
-                    endedAt = endedAt,
-                    durationSeconds = durationSeconds,
-                    dailyMemo = dailyMemo,
-                    bpm = bpm, section = section, hand = hand, repetitions = repetitions,
-                    status = status,
-                )
-            )
-            dao.upsertLink(link.copy(lastHash = hash))
+            val id = sessions.insert(row)
+            dao.upsertLink(SyncLinkEntity(table, id, rec.remoteId, hash, false))
+            return 1
         }
-        1
+        // 같은 부모에서 갈라진 메모는 논리 순번과 작업 UUID로 결정한다. 삭제된 로컬 행은 되살리지 않는다.
+        val local = sessions.getById(link.localId) ?: return 0
+        val version = row.memoVersion
+        if (local.memoVersion != null && version != null && local.memoVersion != version &&
+            local.memoVersion.substringBefore('-') == version.substringBefore('-')) {
+            val alternate = if (local.memoVersion > version) row.dailyMemo else local.dailyMemo
+            dao.save(com.example.littlestar.data.local.entity.CloudRow("memoConflict", rec.remoteId,
+                local.sheetMusicId, rec.updatedAt, org.json.JSONObject().put("memo", alternate.orEmpty()).toString()))
+        }
+        if (local.memoVersion.orEmpty() > version.orEmpty() || link.lastHash == hash) return 0
+        sessions.update(row)
+        dao.upsertLink(link.copy(lastHash = hash))
+        return 1
     }
 
     private suspend fun pullRecordings(): Int = pullPaged(

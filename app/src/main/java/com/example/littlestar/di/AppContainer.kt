@@ -66,6 +66,8 @@ class AppContainer(
     val study: StudyRepository = StudyRepository(
         database, sheetRepository, practiceRepository, SharedPrefsSettingsRepository.initialGoal(userData), diagnostics, ::syncSoonIfEnabled,
     )
+    internal val lake by lazy { com.example.littlestar.data.repository.LakeRepository(
+        appContext.assets, practicePrefs, study, scope) }
     val settingsRepository: SettingsRepository = SharedPrefsSettingsRepository(userData, study)
     val scorePdf = com.example.littlestar.data.storage.ScorePdf(appContext, diagnostics)
     val sheetFileStorage = SheetFileStorage(userData)

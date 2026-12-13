@@ -60,6 +60,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
     val recent = state.sinceLesson
     LessonImportDialog(vm)
     if (draft == null) {
+        com.example.littlestar.feature.lake.LessonPass()
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             item {

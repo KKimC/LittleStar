@@ -574,6 +574,7 @@ fun PracticeViewerScreen(
 
                         if (uiState.isRunning) com.example.littlestar.feature.practice.RecordControls(viewModel.clock)
                         PracticeControls(
+                            clock = viewModel.clock,
                             isRunning = uiState.isRunning,
                             elapsedSeconds = uiState.elapsedSeconds,
                             onStart = viewModel::startPractice,
@@ -969,6 +970,7 @@ private fun ViewerToolbar(
 
 @Composable
 private fun PracticeControls(
+    clock: com.example.littlestar.feature.practice.PracticeClock,
     isRunning: Boolean,
     elapsedSeconds: Long,
     onStart: () -> Unit,
@@ -987,11 +989,11 @@ private fun PracticeControls(
                     color = if (isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(Dimens.TinySpacing))
-                Text(
-                    text = formatDuration(elapsedSeconds),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatDuration(elapsedSeconds), style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    if (isRunning) com.example.littlestar.feature.lake.TimerStar(clock)
+                }
             }
 
             if (isRunning) {

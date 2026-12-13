@@ -24,7 +24,7 @@ import com.example.littlestar.core.util.koreanLabel
 import com.example.littlestar.domain.model.*
 
 @Composable
-fun TodayPlan() {
+fun TodayPlan(split: Boolean = false) {
     val vm = studyViewModel()
     val state by vm.state.collectAsState()
     val nav = LocalStudyNav.current
@@ -52,13 +52,17 @@ fun TodayPlan() {
     LaunchedEffect(queue.isEmpty()) { if (queue.isEmpty()) edit = false }
     val choose = { adding = true }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PracticeSummary(state, first, upcoming == null) {
+        val start: () -> Unit = {
             if (!busy) when {
                 first == null -> choose()
                 state.canContinue -> startChoice = true
                 else -> vm.startRoutine(upcoming == null, nav::routine)
             }
         }
+        if (com.example.littlestar.feature.lake.lakeEnabled()) {
+            if (!split) com.example.littlestar.feature.lake.LakeHome()
+            com.example.littlestar.feature.lake.LakeStart(state, first, upcoming == null, start)
+        } else PracticeSummary(state, first, upcoming == null, start)
         PianoCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("연습 목록", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,

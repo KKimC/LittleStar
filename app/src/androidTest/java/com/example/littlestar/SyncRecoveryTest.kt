@@ -15,6 +15,7 @@ import com.example.littlestar.data.sync.RemoteRecord
 import com.example.littlestar.data.sync.SyncEngine
 import com.example.littlestar.data.sync.SyncStore
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -66,6 +67,68 @@ class SyncRecoveryTest {
         phone.db.close()
         tablet.db.close()
         temp.deleteRecursively()
+    }
+
+    @Test fun lakeSameIdOverlapOfflineEditAndDelete() = runBlocking {
+        val song = phone.add()
+        val db = phone.db.practiceSessionDao()
+        val remoteDb = tablet.db.practiceSessionDao()
+        val uuid = UUID.randomUUID()
+        val first = com.example.littlestar.data.local.entity.PracticeSessionEntity(
+            sheetMusicId = song, startedAt = 1000, startedRealtimeMs = 0, endedAt = 601000, durationSeconds = 600,
+            dailyMemo = "A", status = com.example.littlestar.domain.model.PracticeSessionStatus.COMPLETED,
+            lakeTrace = "$uuid|0:600000")
+        val local = db.insert(first)
+        phone.sync()
+        // 서버 저장 직후 앱이 닫혀 연결 ID가 유실된 상황
+        phone.db.syncDao().deleteLink("practice_session", local)
+        phone.sync(full = true)
+        check(db.getAllOnce().single().id == local)
+        tablet.sync()
+        val other = remoteDb.getAllOnce().single()
+        val second = remoteDb.insert(other.copy(id = 0, startedAt = 301000, endedAt = 901000,
+            lakeTrace = "${UUID.randomUUID()}|0:600000"))
+        db.update(first.copy(id = local, dailyMemo = "폰", memoVersion = "0001-a"))
+        remoteDb.update(other.copy(dailyMemo = "태블릿", memoVersion = "0001-b"))
+        tablet.sync()
+        phone.sync()
+        tablet.sync(full = true)
+        for (device in listOf(phone, tablet)) {
+            val sessions = com.example.littlestar.data.repository.RoomPracticeRepository(device.db.practiceSessionDao())
+            val rows = sessions.observeAllSessions().first()
+            check(rows.size == 2 && rows.single { it.startedAt == 1000L }.dailyMemo == "태블릿")
+            check(com.example.littlestar.domain.lake.lakeDays(rows).single().net == 900000L)
+        }
+        db.deleteById(local)
+        remoteDb.update(other.copy(dailyMemo = "수정", memoVersion = "0002-a"))
+        tablet.sync()
+        phone.sync()
+        tablet.sync(full = true)
+        check(remoteDb.getAllOnce().single().id == second)
+        remoteDb.deleteById(second)
+        val remaining = db.getAllOnce().single()
+        db.update(remaining.copy(dailyMemo = "다시", memoVersion = "0003-a"))
+        tablet.sync()
+        phone.sync(full = true)
+        tablet.sync()
+        check(db.getAllOnce().isEmpty() && remoteDb.getAllOnce().isEmpty())
+    }
+
+    @Test fun interruptedPracticeStopsAtLastCheckpoint() = runBlocking {
+        val song = phone.add()
+        val db = phone.db.practiceSessionDao()
+        val repo = com.example.littlestar.data.repository.RoomPracticeRepository(db)
+        val row = com.example.littlestar.data.local.entity.PracticeSessionEntity(
+            sheetMusicId = song, startedAt = 1000, startedRealtimeMs = 0, endedAt = null, durationSeconds = null,
+            dailyMemo = null, status = com.example.littlestar.domain.model.PracticeSessionStatus.RUNNING)
+        val first = db.insert(row)
+        val old = db.insert(row)
+        check(db.checkpoint(first, 81000, 60, "key|0:40000,60000:80000") == 1)
+        check(db.checkpoint(first, 46000, 45, "key|0:45000") == 0)
+        repo.interruptRunningSessions()
+        check(db.getById(old)?.status?.name == "INTERRUPTED")
+        check(db.checkpoint(first, 96000, 75, "key|0:75000") == 0)
+        check(com.example.littlestar.domain.lake.lakeDays(repo.observeAllSessions().first()).single().net == 60000L)
     }
 
     @Test fun songPurgeAlsoRemovesExercisePayload() = runBlocking {

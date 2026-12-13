@@ -77,6 +77,9 @@ fun SettingsScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
         ) {
             PianoCard {
+                com.example.littlestar.feature.lake.LakeSettings()
+            }
+            PianoCard {
                 SectionTitle("일일 연습 목표")
                 Spacer(Modifier.height(Dimens.ItemSpacing))
                 com.example.littlestar.feature.study.Choices(

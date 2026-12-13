@@ -236,6 +236,7 @@ fun PhoneSongScreen(
                     memo, { memo = it }, Modifier.fillMaxWidth(), label = { Text("연습 메모") },
                 )
                 PracticeTimerCard(
+                    clock = viewModel.clock,
                     timer = practiceTimer,
                     onStart = viewModel::startPractice,
                     onStop = { scope.launch(Dispatchers.Main.immediate) { viewModel.stopPractice(memo); memo = "" } },
@@ -343,6 +344,7 @@ private fun SongHeader(
 
 @Composable
 private fun PracticeTimerCard(
+    clock: com.example.littlestar.feature.practice.PracticeClock,
     timer: PracticeTimerUiState,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -363,11 +365,11 @@ private fun PracticeTimerCard(
                     },
                 )
                 Spacer(Modifier.height(Dimens.TinySpacing))
-                Text(
-                    text = formatDuration(timer.elapsedSeconds),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatDuration(timer.elapsedSeconds), style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    if (timer.isRunning) com.example.littlestar.feature.lake.TimerStar(clock)
+                }
             }
             if (timer.isRunning) {
                 OutlinedButton(onClick = onStop) {
