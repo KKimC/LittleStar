@@ -146,7 +146,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 com.example.littlestar.feature.study.Choices(
                     com.example.littlestar.domain.model.AppTheme.entries, theme, { it.label }, viewModel::setTheme
                 )
-                Text("이 기기에서만 적용돼요. 악보 원본 색상은 유지됩니다.",
+                Text("기본 테마는 밤하늘이에요. 이 기기에만 적용되며 악보와 필기 색은 그대로 유지돼요.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 

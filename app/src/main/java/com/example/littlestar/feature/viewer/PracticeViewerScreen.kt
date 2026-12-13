@@ -25,7 +25,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -1049,29 +1054,22 @@ private fun InkPalette(
 
         Spacer(Modifier.height(Dimens.SmallSpacing))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            InkPaletteColors.forEach { c ->
-                val selected = c == color
+        FlowRow(Modifier.fillMaxWidth().selectableGroup()) {
+            InkSwatch.entries.forEach { swatch ->
+                val selected = swatch.color == color
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(c)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            shape = CircleShape,
-                        )
-                        .clickable { onColorChange(c) },
-                )
+                        .selectable(selected, role = Role.RadioButton) { onColorChange(swatch.color) }
+                        .semantics { contentDescription = "필기 색상 ${swatch.label}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // 어두운 잉크도 배경과 구분하고, 선택 링과 실제 색 사이에 여백을 둔다.
+                    if (selected) Box(Modifier.size(38.dp).border(2.dp, MaterialTheme.colorScheme.primary, CircleShape))
+                    Box(Modifier.size(28.dp).background(swatch.color, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                }
             }
         }
 

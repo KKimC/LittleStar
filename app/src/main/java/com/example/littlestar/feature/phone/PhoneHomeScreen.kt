@@ -1,4 +1,4 @@
-﻿package com.example.littlestar.feature.phone
+package com.example.littlestar.feature.phone
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -35,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.littlestar.core.design.components.PianoCard
 import com.example.littlestar.core.design.components.HomeBar
+import com.example.littlestar.core.design.components.skyBackdrop
 import com.example.littlestar.feature.study.LocalStudyNav
 import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.theme.Dimens
@@ -79,7 +79,8 @@ fun PhoneHomeScreen(
 
     Scaffold(
         bottomBar = { com.example.littlestar.feature.study.StudyBar() },
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.skyBackdrop(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = { HomeBar(onOpenSettings) },
     ) { innerPadding ->
         Column(
@@ -92,7 +93,7 @@ fun PhoneHomeScreen(
         ) {
             val nav = LocalStudyNav.current
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(nav::writeLesson, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
+                FilledTonalButton(nav::writeLesson, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
                     Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("레슨 작성")

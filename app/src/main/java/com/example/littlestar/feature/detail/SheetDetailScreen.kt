@@ -55,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -701,7 +700,7 @@ private fun SectionRecording(
                                 Icon(
                                     imageVector = Icons.Filled.Star,
                                     contentDescription = "대표 녹음 해제",
-                                    tint = Color(0xFFF4B400),
+                                    tint = MaterialTheme.colorScheme.tertiary,
                                 )
                             } else {
                                 Icon(

@@ -77,10 +77,25 @@ val LocalStudyNav = staticCompositionLocalOf<StudyNavigation> { error("악보 �
 @Composable
 fun StudyBar(active: Tab = Tab.HOME) {
     val nav = LocalStudyNav.current
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
-        Tab.entries.forEach { tab ->
-            NavigationBarItem(colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer), selected = active == tab, onClick = { if (active != tab) nav.go(tab) },
-                icon = { Icon(tab.icon, null) }, label = { Text(tab.title) })
+    val colors = MaterialTheme.colorScheme
+    Column {
+        HorizontalDivider(color = colors.outlineVariant)
+        NavigationBar(containerColor = colors.surface, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
+            Tab.entries.forEach { tab ->
+                NavigationBarItem(
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = colors.primaryContainer,
+                        selectedIconColor = colors.tertiary,
+                        selectedTextColor = colors.tertiary,
+                        unselectedIconColor = colors.onSurfaceVariant,
+                        unselectedTextColor = colors.onSurfaceVariant,
+                    ),
+                    selected = active == tab,
+                    onClick = { if (active != tab) nav.go(tab) },
+                    icon = { Icon(tab.icon, null) },
+                    label = { Text(tab.title) },
+                )
+            }
         }
     }
 }

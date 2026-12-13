@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.littlestar.core.design.components.PianoCard
 import com.example.littlestar.core.design.components.HomeBar
+import com.example.littlestar.core.design.components.skyBackdrop
 import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.components.StatCard
 import com.example.littlestar.core.design.theme.Dimens
@@ -83,7 +84,8 @@ fun DashboardScreen(
 
     Scaffold(
         bottomBar = { com.example.littlestar.feature.study.StudyBar() },
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = Modifier.skyBackdrop(),
+        containerColor = androidx.compose.ui.graphics.Color.Transparent,
         topBar = { HomeBar(onOpenSettings, onOpenScanner) },
     ) { innerPadding ->
         DashboardContent(

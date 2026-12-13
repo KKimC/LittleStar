@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
+import com.example.littlestar.core.design.theme.NightSkyScheme
 import com.example.littlestar.domain.lake.*
 import com.example.littlestar.domain.model.*
 import com.example.littlestar.feature.study.LocalStudyNav
@@ -59,9 +60,7 @@ internal fun LakeScreen(initial: String) {
     val message by vm.message.collectAsState()
     val level by vm.lake.level.collectAsState()
     val nav = LocalStudyNav.current
-    MaterialTheme(colorScheme = darkColorScheme(primary = frost, onPrimary = night, surface = night,
-        onSurface = ink, onSurfaceVariant = mist, primaryContainer = rim, onPrimaryContainer = frost,
-        outline = mist, outlineVariant = rim, background = night, onBackground = ink)) {
+    MaterialTheme(colorScheme = NightSkyScheme) {
         Surface(Modifier.fillMaxSize(), color = night) {
             val a = current
             if (a == null) Box(contentAlignment = Alignment.Center) { Text("기록을 불러오는 중이에요") }

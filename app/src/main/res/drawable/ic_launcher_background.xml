@@ -13,8 +13,8 @@
                 android:startY="0"
                 android:endX="0"
                 android:endY="108">
-                <item android:color="#718A78" android:offset="0.0" />
-                <item android:color="#5C6F63" android:offset="1.0" />
+                <item android:color="@color/sky_rim" android:offset="0.0" />
+                <item android:color="@color/sky_night" android:offset="1.0" />
             </gradient>
         </aapt:attr>
     </path>

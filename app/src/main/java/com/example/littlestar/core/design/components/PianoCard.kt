@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.example.littlestar.core.design.theme.Dimens
 
 /**
- * 흰색 카드 컨테이너. 과도한 그림자를 피하기 위해 elevation을 0으로 두고
+ * 테마의 표면색을 사용하는 카드. 과도한 그림자를 피하기 위해 elevation을 0으로 두고
  * 얇은 테두리(outline)만 사용한다.
  */
 @Composable

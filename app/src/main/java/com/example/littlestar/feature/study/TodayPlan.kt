@@ -115,7 +115,7 @@ private fun PracticeSummary(state: StudyState, next: StudySong?, finished: Boole
     val timed = goal.type == GoalType.TIME || goal.type == GoalType.BOTH
     val seconds = state.practicedToday.seconds()
     val day = state.today
-    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(PianoInk)) {
+    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(Sky.Lake)) {
         Box(Modifier.matchParentSize()) {
             PianoArtwork(Modifier.align(Alignment.BottomEnd).fillMaxWidth(.37f)
                 .wrapContentWidth(Alignment.End).widthIn(max = 192.dp).fillMaxWidth()
@@ -123,8 +123,8 @@ private fun PracticeSummary(state: StudyState, next: StudySong?, finished: Boole
         }
         Column(Modifier.fillMaxWidth(.64f).padding(start = 20.dp, top = 19.dp, bottom = 16.dp)) {
             Text("${day.monthValue}월 ${day.dayOfMonth}일 ${day.dayOfWeek.koreanLabel()}요일",
-                style = MaterialTheme.typography.labelMedium, color = PianoMist)
-            Text("오늘의 연습", Modifier.padding(top = 3.dp), color = Ivory, fontSize = 24.sp,
+                style = MaterialTheme.typography.labelMedium, color = Sky.Mist)
+            Text("오늘의 연습", Modifier.padding(top = 3.dp), color = Sky.Moon, fontSize = 24.sp,
                 lineHeight = 32.sp, fontWeight = FontWeight.Bold)
             val count = state.current.size
             val status = buildList {
@@ -132,17 +132,17 @@ private fun PracticeSummary(state: StudyState, next: StudySong?, finished: Boole
                 if (count > 0) add("${count - state.remaining.size}/${count}곡 완료")
                 if (state.goalReached) add("목표 달성")
             }
-            Text(status.joinToString("  ·  "), Modifier.padding(top = 3.dp), color = PianoMist,
+            Text(status.joinToString("  ·  "), Modifier.padding(top = 3.dp), color = Sky.Mist,
                 style = MaterialTheme.typography.bodyMedium)
             if (timed) {
                 LinearProgressIndicator(
                     progress = { (seconds / (60f * goal.minutes.coerceAtLeast(1))).coerceIn(0f, 1f) },
                     modifier = Modifier.padding(top = 10.dp).fillMaxWidth(.85f),
-                    color = PianoGold, trackColor = PianoMist.copy(alpha = .22f),
+                    color = Sky.Gold, trackColor = Sky.Mist.copy(alpha = .22f),
                 )
             }
             Button(onClick = start, shape = MaterialTheme.shapes.small,
-                colors = ButtonDefaults.buttonColors(containerColor = Ivory, contentColor = PianoInk),
+                colors = ButtonDefaults.buttonColors(containerColor = Sky.Frost, contentColor = Sky.DeepBlue),
                 contentPadding = PaddingValues(horizontal = 15.dp, vertical = 10.dp),
                 modifier = Modifier.padding(top = 12.dp).heightIn(min = 46.dp)) {
                 Icon(if (next == null) Icons.Default.Add else Icons.Default.PlayArrow, null, Modifier.size(20.dp))

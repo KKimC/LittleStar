@@ -25,6 +25,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.littlestar.core.design.components.PianoCard
+import com.example.littlestar.core.design.components.LittleStarMark
+import com.example.littlestar.core.design.components.skyBackdrop
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.domain.model.AppMode
 
@@ -40,10 +44,14 @@ fun ModeSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .skyBackdrop()
+            .verticalScroll(rememberScrollState())
             .padding(Dimens.ScreenPadding),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        LittleStarMark(Modifier.size(60.dp))
+        Spacer(Modifier.height(Dimens.ItemSpacing))
         Text(
             text = "LittleStar",
             style = MaterialTheme.typography.titleLarge,

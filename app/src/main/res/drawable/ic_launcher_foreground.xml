@@ -7,24 +7,28 @@
 
     <!-- 흰 건반(키보드 몸체) -->
     <path
-        android:fillColor="#FFFFFF"
+        android:fillColor="@color/sky_moon"
         android:pathData="M36,36 L72,36 Q78,36 78,42 L78,70 Q78,76 72,76 L36,76 Q30,76 30,70 L30,42 Q30,36 36,36 Z" />
 
     <!-- 건반 구분선 -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#C4C9BF"
+        android:strokeColor="@color/sky_mist"
         android:strokeWidth="1"
         android:pathData="M39.6,42 L39.6,76 M49.2,42 L49.2,76 M58.8,42 L58.8,76 M68.4,42 L68.4,76" />
 
     <!-- 검은 건반 -->
     <path
-        android:fillColor="#303B32"
+        android:fillColor="@color/sky_night"
         android:pathData="M37,36 h5.2 v21 h-5.2 z" />
     <path
-        android:fillColor="#303B32"
+        android:fillColor="@color/sky_night"
         android:pathData="M46.6,36 h5.2 v21 h-5.2 z" />
     <path
-        android:fillColor="#303B32"
+        android:fillColor="@color/sky_night"
         android:pathData="M65.8,36 h5.2 v21 h-5.2 z" />
+
+    <path
+        android:fillColor="@color/sky_gold"
+        android:pathData="M65,23 Q65.8,28.6 71,29 Q65.8,29.4 65,35 Q64.2,29.4 59,29 Q64.2,28.6 65,23 Z" />
 </vector>

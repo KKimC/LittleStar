@@ -32,7 +32,7 @@ data class PracticeViewerUiState(
     val memoText: String = "",
     val inkEnabled: Boolean = false,
     val inkBrushType: InkBrushType = InkBrushType.PEN,
-    val inkColor: Color = Color(0xFF303B32),
+    val inkColor: Color = InkSwatch.GRAPHITE.color,
     val inkSize: Float = 4f,
 )
 

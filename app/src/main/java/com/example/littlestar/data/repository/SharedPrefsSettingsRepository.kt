@@ -21,7 +21,7 @@ class SharedPrefsSettingsRepository(
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val appearance = MutableStateFlow(
-        AppTheme.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: AppTheme.SYSTEM
+        AppTheme.fromStored(prefs.getString("theme", null))
     )
     override val theme = appearance.asStateFlow()
 

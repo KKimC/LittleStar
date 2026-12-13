@@ -1,5 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.LittleStar" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Compose가 그려지기 전에도 창과 시작 화면은 밤하늘을 유지한다. -->
+    <style name="Theme.LittleStar" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sky_night</item>
+        <item name="android:colorBackground">@color/sky_night</item>
+        <item name="android:colorAccent">@color/sky_blue</item>
+    </style>
 </resources>

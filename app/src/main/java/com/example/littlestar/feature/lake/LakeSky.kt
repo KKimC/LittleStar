@@ -23,16 +23,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
 import com.example.littlestar.R
+import com.example.littlestar.core.design.theme.Sky as SkyColors
 import com.example.littlestar.domain.lake.*
 import java.time.LocalDate
 
-internal val night = Color(0xFF0C172B)
-internal val surface = Color(0xFF14233A)
-internal val ink = Color(0xFFF8F7F3)
-internal val mist = Color(0xFFB0C0D8)
-internal val frost = Color(0xFFDBE9FF)
-internal val gold = Color(0xFFFFE1A3)
-internal val rim = Color(0xFF2C405A)
+// 밝은 테마에서도 호수의 그림과 별은 같은 명암으로 표시한다.
+internal val night = SkyColors.Night
+internal val surface = SkyColors.Lake
+internal val ink = SkyColors.Moon
+internal val mist = SkyColors.Mist
+internal val frost = SkyColors.Frost
+internal val gold = SkyColors.Gold
+internal val rim = SkyColors.Rim
 internal val rounded = RoundedCornerShape(16.dp)
 
 @Composable

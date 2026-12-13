@@ -8,7 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.*
-import androidx.compose.ui.graphics.Color
+import com.example.littlestar.core.design.theme.Sky as SkyColors
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -26,7 +26,7 @@ internal fun TimerStar(clock: PracticeClock) {
     if (lakeEnabled()) {
         val confirmed by clock.star.collectAsState()
         Box(Modifier.padding(start = 6.dp).size(16.dp)) {
-            if (confirmed) Icon(Icons.Default.Star, "오늘의 별 기록됨", tint = MaterialTheme.colorScheme.primary)
+            if (confirmed) Icon(Icons.Default.Star, "오늘의 별 기록됨", tint = MaterialTheme.colorScheme.tertiary)
         }
     }
 }
@@ -135,7 +135,7 @@ internal fun LakeStart(state: StudyState, next: StudySong?, finished: Boolean, s
             confirmButton = { TextButton({ chosen = null; nav.practice(song.id) }) { Text("시작") } },
             dismissButton = { TextButton({ chosen = null }) { Text("취소") } })
     }
-    Surface(color = night, contentColor = ink, shape = rounded) {
+    Surface(color = surface, contentColor = ink, border = BorderStroke(1.dp, rim), shape = rounded) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("오늘의 루틴", Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -146,7 +146,7 @@ internal fun LakeStart(state: StudyState, next: StudySong?, finished: Boolean, s
             }, color = mist, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(10.dp))
             Button(start, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = rounded,
-                colors = ButtonDefaults.buttonColors(frost, night)) {
+                colors = ButtonDefaults.buttonColors(frost, SkyColors.DeepBlue)) {
                 Text(when {
                     next == null -> "연습곡 선택"
                     finished -> "다시 연습하기"

@@ -511,6 +511,59 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun nightSkyTabsAndInk() {
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        val settings = (ui.activity.application as PianoFlowApplication).container.settingsRepository
+        val before = settings.theme.value
+        withScore(mode, listOf(score(1), score(2)), "Sonatina in G Major", "프린트 악보") { title ->
+            try {
+                settings.setTheme(AppTheme.DARK)
+                find(hasText("LittleStar")).assertIsDisplayed()
+                for ((label, key) in listOf("악보" to "library", "레슨" to "lesson", "녹음" to "audio",
+                    "통계" to "stats", "홈" to "home")) {
+                    val tab = hasText(label) and isSelectable()
+                    find(tab).performClick()
+                    find(tab and isSelected()).assertIsDisplayed()
+                    val screen = capture("night-$key")
+                    // 실제로 렌더링된 좌측 여백이 흰색이나 녹색으로 돌아가는지 검사한다.
+                    val pixel = screen.getPixel(2, screen.height / 2)
+                    check(Color.blue(pixel) > Color.green(pixel) && Color.red(pixel) < 60) { label }
+                }
+                find(hasText("최근 등록 · $title  (2쪽)")).performScrollTo().performClick()
+                find(hasText(if (landscape) "연습 시작" else "전체 화면 악보 보기")).performScrollTo().performClick()
+                page(1).performTouchInput { click(center) }
+                if (!landscape) find(hasText("시작") and hasClickAction()).performClick()
+                find(hasText("보기 방식")).performClick()
+                find(hasText("한 쪽씩")).performClick()
+                val ink = hasContentDescription("필기 켜기/끄기")
+                find(ink).performClick()
+                find(hasContentDescription("필기 색상 진회색")).assertIsSelected()
+                val red = hasContentDescription("필기 색상 빨강")
+                find(red).performClick()
+                find(red).assertIsSelected()
+                page(1).performTouchInput {
+                    swipe(center - Offset(36f, 24f), center + Offset(36f, 24f), 420)
+                }
+                val app = (ui.activity.application as PianoFlowApplication).container
+                val song = runBlocking { app.sheetRepository.observeAllSheets().first().single { it.title == title } }
+                ui.waitUntil(5000) {
+                    runBlocking { app.inkStorage.loadStrokes(song.id, 1).isNotEmpty() }
+                }
+                val paper = capture("night-ink")
+                var white = 0
+                for (x in 0 until paper.width step 8) for (y in 0 until paper.height step 8) {
+                    if (paper.getPixel(x, y) == Color.WHITE) white++
+                }
+                check(white > 100)
+                find(ink).performClick()
+                find(hasText("종료") and hasClickAction()).performClick()
+            } finally {
+                settings.setTheme(before)
+            }
+        }
+    }
+
     @Test fun homeShortcutsAndTheme() {
         val app = (ui.activity.application as PianoFlowApplication).container
         val settings = app.settingsRepository
@@ -537,8 +590,11 @@ class SheetGesturesTest {
                 find(hasText("오늘의 연습 시작")).assertIsDisplayed()
                 capture("home-light")
                 find(hasContentDescription("설정")).performClick()
-                tap("다크")
+                tap("시스템 설정")
+                ui.waitUntil(5000) { settings.theme.value == AppTheme.SYSTEM }
+                tap("밤하늘")
                 ui.waitUntil(5000) { settings.theme.value == AppTheme.DARK }
+                capture("night-settings")
                 back()
                 find(hasText("오늘의 연습 시작")).assertIsDisplayed()
                 capture("home-dark")
