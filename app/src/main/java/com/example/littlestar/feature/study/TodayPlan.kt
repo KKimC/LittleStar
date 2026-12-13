@@ -38,18 +38,34 @@ fun TodayPlan() {
     }
     val folders by vm.directories.collectAsState()
     val queue = state.current
-    val upcoming = queue.firstOrNull { !state.done(it) }
+    val upcoming = state.remaining.firstOrNull()
+    val busy by vm.routineBusy.collectAsState()
+    var startChoice by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    if (adding) RoutineEditor(state, vm, null, folders) { adding = false }
+    if (startChoice && queue.isNotEmpty()) StartRoutineDialog(state, { startChoice = false }) { restart ->
+        startChoice = false
+        vm.startRoutine(restart, nav::routine)
+    }
+    RoutineError(vm)
     val first = upcoming ?: queue.firstOrNull()
     LaunchedEffect(queue.isEmpty()) { if (queue.isEmpty()) edit = false }
-    val choose = { nav.go(Tab.MUSIC) }
+    val choose = { adding = true }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PracticeSummary(state, first, upcoming == null) {
-            if (first == null) choose() else nav.practice(first.id)
+            if (!busy) when {
+                first == null -> choose()
+                state.canContinue -> startChoice = true
+                else -> vm.startRoutine(upcoming == null, nav::routine)
+            }
         }
         PianoCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("연습 목록", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold)
+                if (queue.isNotEmpty()) {
+                    TextButton({ edit = !edit }) { Text(if (edit) "편집 완료" else "목록 편집") }
+                }
                 TextButton({ nav.go(Tab.LESSON) }) { Text(lesson) }
             }
             state.lessons.firstOrNull()?.let { record ->
@@ -65,13 +81,22 @@ fun TodayPlan() {
             queue.forEachIndexed { index, song ->
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 val folder = folders.find { it.id == song.sheet.directoryId }?.name
-                PracticeRow(song, index, state, vm, edit, upcoming == song, folder)
+                key(song.id) {
+                    PracticeRow(song, index, state, vm, edit, upcoming == song, folder)
+                    if (edit) RoutineActions(song, index, state, vm, folders)
+                }
             }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 HanonChooser(state, vm)
+                TextButton(choose, enabled = !busy) { Text("곡 추가") }
                 if (queue.isNotEmpty()) {
-                    TextButton(choose) { Text("연습곡 선택") }
-                    TextButton({ edit = !edit }) { Text(if (edit) "편집 완료" else "목록 편집") }
+                    val total = queue.sumOf { it.plan.minutes }
+                    val duration = when {
+                        total == 0 -> "자유 연습"
+                        queue.any { it.plan.minutes == 0 } -> "${total}분 + 자유 연습"
+                        else -> "${total}분"
+                    }
+                    Caption("총 ${queue.size}곡 · $duration", Modifier.align(Alignment.CenterVertically))
                 }
             }
             com.example.littlestar.feature.sync.HomeCloud(state)
@@ -100,7 +125,7 @@ private fun PracticeSummary(state: StudyState, next: StudySong?, finished: Boole
             val count = state.current.size
             val status = buildList {
                 add(formatPracticeTime(seconds) + if (timed) " / ${goal.minutes}분" else "")
-                if (count > 0) add("${state.completedCount}/${count}곡 완료")
+                if (count > 0) add("${count - state.remaining.size}/${count}곡 완료")
                 if (state.goalReached) add("목표 달성")
             }
             Text(status.joinToString("  ·  "), Modifier.padding(top = 3.dp), color = PianoMist,
@@ -135,18 +160,18 @@ private fun PracticeRow(
 ) {
     val nav = LocalStudyNav.current
     val p = song.plan
-    val duration = state.secondsToday[song.id] ?: 0L
+    val duration = state.roundSeconds[song.id] ?: 0L
     val colors = MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         if (!editing) {
             Box(Modifier.size(30.dp).background(if (upcoming) colors.primaryContainer else colors.surfaceVariant,
                 CircleShape), contentAlignment = Alignment.Center) {
-                if (state.done(song)) Icon(Icons.Default.Check, "오늘 연습 완료", Modifier.size(20.dp), tint = colors.primary)
+                if (state.roundDone(song)) Icon(Icons.Default.Check, "오늘 연습 완료", Modifier.size(20.dp), tint = colors.primary)
                 else Text((index + 1).toString(), style = MaterialTheme.typography.labelLarge)
             }
             Spacer(Modifier.width(12.dp))
         }
-        Column(Modifier.weight(1f).clickable { nav.open(song.id) }.padding(vertical = 12.dp)) {
+        Column(Modifier.weight(1f).clickable(enabled = !editing) { nav.open(song.id) }.padding(vertical = 12.dp)) {
             Text(song.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
             val stage = if (p.course == Course.HANON && p.number in state.hanon) "하농 루틴" else p.stage.label
             Caption(listOfNotNull(folder, stage, formatPracticeTime(duration),
@@ -156,10 +181,9 @@ private fun PracticeRow(
             if (focus.isNotEmpty()) Text(focus.joinToString(" · "), Modifier.padding(top = 4.dp),
                 color = colors.primary, style = MaterialTheme.typography.bodyMedium)
         }
-        if (editing && p.active) {
+        if (editing) {
             IconButton({ vm.move(song.id, -1) }, enabled = index > 0) { Icon(Icons.Default.ArrowUpward, "순서 올리기") }
             IconButton({ vm.move(song.id, 1) }, enabled = index < state.current.lastIndex) { Icon(Icons.Default.ArrowDownward, "순서 내리기") }
-            IconButton({ vm.change(song) { it.copy(stage = Stage.HOLD) } }) { Icon(Icons.Default.RemoveCircleOutline, "목록에서 빼기") }
         } else {
             FilledIconButton({ nav.practice(song.id) }, colors = IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (upcoming) colors.primary else colors.surfaceVariant,

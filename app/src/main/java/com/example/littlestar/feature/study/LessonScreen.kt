@@ -72,7 +72,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                 }
             }
             val questions = state.exercises.filter { it.type == EntryType.QUESTION && !it.done }.map { it.song }
-            val agenda = (state.current + questions.mapNotNull(state.byId::get)).distinctBy { it.id }
+            val agenda = (state.lessonSongs + questions.mapNotNull(state.byId::get)).distinctBy { it.id }
                 .filter { it.plan.visible && (it.plan.active || it.id in questions) }
             if (agenda.isNotEmpty()) item {
                 PianoCard {
@@ -206,8 +206,9 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                 TextButton({ choose = false; nav.scan() }) { Text("새 악보 촬영 후 추가") }
             } }, confirmButton = { TextButton({ choose = false }) { Text("닫기") } })
     }
-    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("다음 연습 목록") },
+    if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("레슨 숙제 확인") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            Caption("진도와 숙제만 저장해요. 연습할 곡은 홈의 목록 편집에서 직접 교체하세요.")
             draft.lines.filter { it.stage.active }.forEachIndexed { index, line ->
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Text("${line.title} · ${line.stage.label}", style = MaterialTheme.typography.titleSmall)

@@ -68,7 +68,7 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
         val preview = incoming.value.preview ?: return
         importTask {
             app.lessonInbox.apply(preview)
-            LessonImportState(message = "레슨 ${preview.lesson.changes.size}곡을 반영했어요. 홈에서 오늘의 연습을 확인하세요.")
+            LessonImportState(message = "레슨 ${preview.lesson.changes.size}곡을 반영했어요. 연습할 곡은 홈에서 직접 교체하세요.")
         }
     }
 
@@ -93,12 +93,43 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
         app.appScope.launch { study.change(song.id, block) }
     }
 
-    fun move(id: Long, step: Int) {
-        val ids = state.value.current.map { it.id }.toMutableList()
-        val from = ids.indexOf(id)
-        if (from !in ids.indices || from + step !in ids.indices) return
-        ids.add(from + step, ids.removeAt(from))
-        app.appScope.launch { study.reorder(ids) }
+    private val busy = MutableStateFlow(false)
+    val routineBusy = busy.asStateFlow()
+    private val error = MutableStateFlow<String?>(null)
+    val routineError = error.asStateFlow()
+    fun clearRoutineError() { error.value = null }
+
+    private fun routineAction(scope: kotlinx.coroutines.CoroutineScope = app.appScope, action: suspend () -> Unit) {
+        if (!busy.compareAndSet(false, true)) return
+        scope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                error.value = "연습 목록을 저장하지 못했어요. 다시 시도해 주세요."
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    fun move(id: Long, step: Int) = routineAction { study.move(id, step) }
+
+    fun editRoutine(from: Long?, to: Long?, minutes: Int? = null) = routineAction {
+        if (!study.editRoutine(from, to, minutes)) {
+            error.value = "목록이 변경됐어요. 곡을 다시 확인해 주세요."
+        }
+    }
+
+    fun startRoutine(restart: Boolean, open: (LongArray) -> Unit) = routineAction(viewModelScope) {
+        val latest = study.state.first()
+        val songs = if (restart) latest.current else latest.remaining
+        if (songs.isEmpty()) return@routineAction
+        if (restart) {
+            study.notebook.save(Exercise(0, EntryType.ROUTINE_START, "처음부터 연습", id = "routine-start"))
+        }
+        open(songs.map { it.id }.toLongArray())
     }
 
     fun newDirectory(name: String) {
@@ -129,11 +160,11 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
         // 홈에서 바로 열 때는 새 화면의 첫 빈 상태 대신 실제 연습 목록을 기다린다.
         if (editor.value != null) return
         viewModelScope.launch {
-            val songs = study.state.first().current
+            val songs = study.state.first().lessonSongs
             if (editor.value != null) return@launch
             val day = LocalDate.now()
             edit(LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
-                lines = songs.filter { it.plan.active }.map { it.line(it.plan.stage) }))
+                lines = songs.map { it.line(it.plan.stage) }))
         }
     }
 

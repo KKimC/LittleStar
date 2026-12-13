@@ -261,6 +261,114 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun manualRoutine() {
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        fun tap(label: String) {
+            val node = find(hasText(label) and hasClickAction())
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.performClick()
+        }
+        fun playing() = runBlocking {
+            app.practiceRepository.observeAllSessions().first().filter { it.status == PracticeSessionStatus.RUNNING }
+                .map { it.sheetMusicId }
+        }
+        withScore(mode, listOf(score(1)), "QA-A1") { title ->
+            val study = app.study
+            val (a, b, c, other) = runBlocking {
+                val data = study.state.first()
+                check(data.current.isEmpty() && data.exercises.none { it.id == "routine-start" })
+                val first = data.songs.single { it.title == title }
+                val ids = listOf(first.id) + listOf("QA-B1", "QA-C1", "QA-B2").map {
+                    app.saveScannedSheetUseCase(it, null, first.sheet.directoryId, listOf(score(2)))
+                }
+                ids.take(3).forEach { check(study.editRoutine(null, it, 10)) }
+                study.change(ids[1]) { it.copy(feedback = "B1 피드백") }
+                study.change(ids[3]) { it.copy(feedback = "B2 피드백", minutes = 5) }
+                ids
+            }
+            try {
+                tap("목록 편집")
+                find(hasContentDescription("QA-B1 곡 교체 및 시간 변경")).performScrollTo().performClick()
+                find(hasText("교체할 곡 검색") and hasSetTextAction()).performTextInput("QA-B2")
+                find(hasText("QA-B2") and hasClickAction() and !hasSetTextAction() and hasAnyAncestor(isDialog())).performClick()
+                find(hasText("10") and hasSetTextAction()).assertExists()
+                tap("교체하기")
+                find(hasText("B2 피드백")).performScrollTo()
+                tap("편집 완료")
+                runBlocking {
+                    val state = study.state.first()
+                    check(state.current.map { it.id } == listOf(a, other, c))
+                    check(state.current.all { it.plan.minutes == 10 })
+                    check(state.byId.getValue(b).plan.feedback == "B1 피드백")
+                }
+                find(hasText("연습 목록")).performScrollTo()
+                capture("routine-list")
+                tap("오늘의 연습 시작")
+                if (landscape) page(1).performTouchInput { click(center) }
+                find(hasText("다음 · QA-B2")).assertIsDisplayed()
+                ui.waitUntil(5000) { playing() == listOf(a) }
+                tap("다음 곡")
+                ui.waitUntil(5000) { playing() == listOf(other) }
+                if (landscape) page(1).performTouchInput { click(center) }
+                find(hasText("다음 · QA-C1")).assertIsDisplayed()
+                tap("종료")
+                ui.waitUntil(5000) { playing().isEmpty() }
+                ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+                find(hasText("연습 목록")).assertExists()
+                // 실제 시계를 기다려 마지막 몇 초와 안내 이후에도 시간이 누적되는지 검사한다.
+                runBlocking {
+                    val state = study.state.first()
+                    for (id in listOf(a, other, c)) {
+                        val seconds = (if (id == a) 600 else 596) - (state.secondsToday[id] ?: 0).toInt()
+                        val now = System.currentTimeMillis()
+                        app.practiceRepository.insertSession(PracticeSession(0, id, now - seconds * 1000L, 0,
+                            now, seconds, null, PracticeSessionStatus.COMPLETED))
+                    }
+                }
+                find(hasText("1/3곡 완료", substring = true)).assertExists()
+                tap("오늘의 연습 시작")
+                find(hasText("남은 시간 00:04", substring = true)).assertExists()
+                tap("이어서 연습")
+                ui.waitUntil(5000) { playing() == listOf(other) }
+                find(hasText("10분 목표 달성", substring = true)).assertIsDisplayed()
+                Thread.sleep(1200)
+                check(playing() == listOf(other))
+                capture("routine-notice")
+                tap("계속 연습")
+                check(playing() == listOf(other))
+                if (landscape) page(1).performTouchInput { click(center) }
+                tap("다음 곡")
+                ui.waitUntil(5000) { playing() == listOf(c) }
+                find(hasText("2/2 · 10분 목표 달성")).assertIsDisplayed()
+                tap("연습 마치기")
+                find(hasText("다시 연습하기")).assertExists()
+                runBlocking {
+                    val completed = study.state.first()
+                    check(completed.roundSeconds.getValue(other) > 600)
+                    check(completed.completedCount == 3)
+                    check(study.editRoutine(c, c, 15))
+                }
+                find(hasText("2/3곡 완료", substring = true)).assertExists()
+                tap("오늘의 연습 시작")
+                tap("처음부터 연습")
+                ui.waitUntil(5000) { playing() == listOf(a) }
+                if (landscape) page(1).performTouchInput { click(center) }
+                find(hasText("1/3 · ", substring = true)).assertIsDisplayed()
+                find(hasText("다음 · QA-B2")).assertIsDisplayed()
+                val restarted = runBlocking { study.state.first() }
+                check(restarted.remaining.size == 3 && restarted.secondsToday.getValue(a) >= 600)
+                tap("종료")
+                ui.waitUntil(5000) { playing().isEmpty() }
+            } finally {
+                runBlocking {
+                    study.state.first().exercises.find { it.id == "routine-start" }?.let { study.notebook.save(it, true) }
+                }
+            }
+        }
+    }
+
     @Test fun homeShortcutsAndTheme() {
         val app = (ui.activity.application as PianoFlowApplication).container
         val settings = app.settingsRepository
@@ -282,7 +390,7 @@ class SheetGesturesTest {
             }
             try {
                 settings.setTheme(AppTheme.LIGHT)
-                runBlocking { app.study.change(id) { it.copy(stage = Stage.WORK, assignment = "왼손 반주를 작게") } }
+                runBlocking { app.study.change(id) { it.copy(stage = Stage.WORK, inRoutine = true, assignment = "왼손 반주를 작게") } }
                 find(hasText("왼손 반주를 작게", substring = true)).assertExists()
                 find(hasText("오늘의 연습 시작")).assertIsDisplayed()
                 capture("home-light")

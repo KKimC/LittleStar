@@ -107,6 +107,12 @@ class StudyExchangeTest {
                 val replace = ReplaceSheetPagesUseCase(sheets, files, cloud.history)
                 if (step == 1) {
                     if (bridge) replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
+                    if (!bridge) {
+                        val previous = requireNotNull(db.sheetMusicDao().getByNumber(2)).id
+                        check(study.editRoutine(null, previous, 10))
+                        check(study.editRoutine(previous, id))
+                        study.notebook.save(Exercise(0, EntryType.ROUTINE_START, "처음부터 연습", id = "routine-start"))
+                    } else check(study.editRoutine(null, id, 10))
                     study.change(id) { it.copy(bpm = 75, targetBpm = 110, hand = "왼손", repetitions = 5) }
                     study.notebook.save(Exercise(id, EntryType.TASK, "9~16마디", hand = "왼손", page = 2, goal = 5, targetBpm = 95))
                     study.notebook.save(Exercise(id, EntryType.QUESTION, "왼손 운지"))
@@ -195,9 +201,15 @@ class StudyExchangeTest {
                 check("9~16마디" in state.coachReport() && "95 BPM" in state.coachReport())
                 check(cloud.inspect().contains("확인 필요 0쪽"))
                 check(state.goal.minutes == 45 && state.goal.type == GoalType.BOTH)
-                check(state.current.single().plan.stage == Stage.CHECK)
+                val active = state.current.single()
+                check(active.id == id && active.plan.stage == Stage.CHECK)
+                check(active.plan.minutes == 10 && active.plan.position == 10)
+                if (!bridge) check(state.songs.single { it.sheet.czernyNumber == 2 }.plan.let {
+                    it.stage == Stage.WORK && !it.inRoutine
+                })
                 check(state.lessons.single().items.single().assignment == "3~8마디")
                 if (!bridge) {
+                    check(state.exercises.single { it.type == EntryType.ROUTINE_START }.id == "routine-start")
                     val lesson = state.lessons.single()
                     check(lesson.week.size == 7 && lesson.week[0] == "하농" && lesson.week[6] == "점검")
                     check(lesson.nextDay == java.time.LocalDate.parse("2025-01-12").toEpochDay())

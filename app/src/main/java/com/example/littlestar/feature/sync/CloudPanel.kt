@@ -33,7 +33,7 @@ private val fieldLabels = mapOf("stage" to "진도", "bpm" to "BPM", "targetBpm"
     "hand" to "손", "section" to "구간", "assignment" to "숙제", "feedback" to "피드백",
     "minutes" to "목표 시간", "title" to "제목", "lessonNote" to "레슨 메모", "composer" to "작곡가",
     "repetitions" to "반복", "type" to "목표 유형", "archived" to "보관", "trashedAt" to "휴지통",
-    "position" to "순서", "memorized" to "암보", "directoryId" to "폴더 번호", "quietRecording" to "조용한 녹음")
+    "inRoutine" to "연습 목록", "position" to "순서", "memorized" to "암보", "directoryId" to "폴더 번호", "quietRecording" to "조용한 녹음")
 
 @Composable
 private fun Confirm(title: String, text: String, action: String, dismiss: () -> Unit, ok: () -> Unit) {
@@ -112,6 +112,7 @@ internal fun CloudPanel(signed: Boolean) {
                     val value = data.optString(if (other) "other" else "mine").takeUnless { it == "null" || it.isBlank() }
                     val display = when {
                         value == null -> "비어 있음"
+                        key == "inRoutine" -> if (value == "true") "목록에 포함" else "목록에서 제외"
                         key == "trashedAt" -> "휴지통으로 이동"
                         key == "stage" -> com.example.littlestar.domain.model.Stage.entries.find { it.name == value }?.label ?: value
                         else -> value

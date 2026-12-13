@@ -102,7 +102,7 @@ class BackupManager(
                     check(it.moveToFirst() && it.getString(0) == "ok")
                 }
                 copy.rawQuery("SELECT count(*) FROM sheet_music", null).use { check(it.moveToFirst()) }
-                check(copy.version in 5..12)
+                check(copy.version in 5..13)
             }
             val original = File(staging, "previous").apply { check(mkdir()) }
             if (source != null) source.close() else PianoFlowDatabase.closeInstance()

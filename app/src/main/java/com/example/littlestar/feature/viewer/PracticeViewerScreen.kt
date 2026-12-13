@@ -106,6 +106,7 @@ import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.core.util.formatDuration
 import com.example.littlestar.core.util.WindowSizeClass
 import com.example.littlestar.core.util.rememberWindowSizeClass
+import com.example.littlestar.feature.practice.RoutineBar
 import com.example.littlestar.data.audio.AudioRecorder
 import com.example.littlestar.data.audio.MetronomePlayer
 import com.example.littlestar.data.storage.InkStorage
@@ -127,6 +128,7 @@ fun PracticeViewerScreen(
     sheetId: Long,
     onBack: () -> Unit,
     autoStart: Boolean = false,
+    routineIds: LongArray? = null,
 ) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
@@ -156,7 +158,7 @@ fun PracticeViewerScreen(
     val settings = container.settingsRepository
     val nav = LocalStudyNav.current
     val study by studyViewModel().state.collectAsState()
-    val queue = study.current
+    val queue = remember(study, routineIds) { study.practiceQueue(routineIds) }
     val position = queue.indexOfFirst { it.id == sheetId }
     var mode by rememberSaveable { mutableStateOf(
         ReadingMode.entries.find { it.name == settings.viewerMode() } ?: ReadingMode.AUTO
@@ -312,7 +314,9 @@ fun PracticeViewerScreen(
     // 시스템 바는 MainActivity에서 앱 전체에 대해 숨김 처리한다.
     // 여기서는 화면을 벗어날 때 복원만 담당한다.
 
+    var switching by remember { mutableStateOf(false) }
     fun requestExit() {
+        if (switching) return
         if (uiState.isRunning) {
             showExitDialog = true
         } else {
@@ -320,15 +324,23 @@ fun PracticeViewerScreen(
         }
     }
 
-    var switching by remember { mutableStateOf(false) }
     fun switchSong(index: Int) {
         val song = queue.getOrNull(index) ?: return
         if (switching) return
         switching = true
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             if (recordingUiState.isRecording) viewModel.stopRecording()
             if (uiState.isRunning) viewModel.stopPractice()
-            nav.switchSong(song.id)
+            nav.switchSong(song.id, routineIds)
+        }
+    }
+    fun finishRoutine() {
+        if (switching) return
+        switching = true
+        scope.launch(Dispatchers.Main.immediate) {
+            if (recordingUiState.isRecording) viewModel.stopRecording()
+            viewModel.stopPractice()
+            onBack()
         }
     }
     if (choose) ModeChooser(mode, { value ->
@@ -512,7 +524,8 @@ fun PracticeViewerScreen(
                         currentPage = current,
                         mode = mode, choose = { choose = true },
                         previousSong = if (position > 0) ({ switchSong(position - 1) }) else null,
-                        nextSong = if (position >= 0 && position < queue.lastIndex) ({ switchSong(position + 1) }) else null,
+                        nextSong = if ((routineIds == null || !uiState.isRunning) &&
+                            position >= 0 && position < queue.lastIndex) ({ switchSong(position + 1) }) else null,
                         looping = loop != null,
                         pageCount = spreadCount,
                         totalPages = uiState.pages.size,
@@ -564,7 +577,7 @@ fun PracticeViewerScreen(
                             isRunning = uiState.isRunning,
                             elapsedSeconds = uiState.elapsedSeconds,
                             onStart = viewModel::startPractice,
-                            onStop = { scope.launch { viewModel.stopPractice() } },
+                            onStop = { scope.launch(Dispatchers.Main.immediate) { viewModel.stopPractice() } },
                             onMemo = { showMemoDialog = true },
                         )
                     }
@@ -572,7 +585,13 @@ fun PracticeViewerScreen(
 
                 Spacer(Modifier.height(Dimens.ScreenPadding))
             }
-
+            if (routineIds != null && uiState.isRunning && position >= 0) {
+                Box(Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding())) {
+                    RoutineBar(queue, position, study.roundSeconds[sheetId] ?: 0L,
+                        uiState.elapsedSeconds, visible = controlsVisible, enabled = !switching,
+                        next = { switchSong(position + 1) }, finish = ::finishRoutine)
+                }
+            }
         }
     }
 
@@ -605,7 +624,7 @@ fun PracticeViewerScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        scope.launch {
+                        scope.launch(Dispatchers.Main.immediate) {
                             viewModel.stopPractice()
                             showExitDialog = false
                             onBack()

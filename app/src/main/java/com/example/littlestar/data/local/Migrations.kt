@@ -146,3 +146,11 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         db.execSQL("ALTER TABLE lesson ADD COLUMN week TEXT NOT NULL DEFAULT ''")
     }
 }
+
+// 업데이트 직전의 목록을 한 번만 옮긴다. 이후에는 레슨 진도가 바뀌어도 소속을 유지한다.
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE practice_plan ADD COLUMN inRoutine INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("UPDATE practice_plan SET inRoutine = 1 WHERE stage IN ('WORK','CHECK','PREVIEW','AGAIN','REVIEW')")
+    }
+}

@@ -34,6 +34,12 @@ class StudyNavigation(private val nav: NavHostController, val phone: Boolean) {
     }
     fun open(id: Long) = nav.navigate(if (phone) Routes.phoneSong(id) else Routes.sheetDetail(id))
     fun practice(id: Long) = nav.navigate(if (phone) Routes.phoneSong(id, true) else Routes.practiceViewer(id, true))
+    // 시작 시 순서를 고정한다. 개별 곡 연습에는 루틴 정보를 넘기지 않는다.
+    fun routine(ids: LongArray) {
+        if (ids.isEmpty() || nav.currentDestination?.route != root) return
+        practice(ids.first())
+        nav.currentBackStackEntry?.savedStateHandle?.set(ROUTINE_IDS, ids)
+    }
     fun scan() = nav.navigate(Routes.SCANNER)
     fun onScanned(id: Long) {
         val caller = nav.previousBackStackEntry
@@ -50,11 +56,13 @@ class StudyNavigation(private val nav: NavHostController, val phone: Boolean) {
     fun append(id: Long) = nav.navigate(Routes.scannerAppend(id))
     fun replace(id: Long, page: Long) = nav.navigate("page/$id/$page")
     fun read(id: Long) = nav.navigate(Routes.practiceViewer(id))
-    fun switchPaperSong(id: Long) {
+    fun switchPaperSong(id: Long, ids: LongArray?) {
         nav.navigate(Routes.phoneSong(id, true)) { popUpTo(Routes.PHONE_SONG) { inclusive = true } }
+        if (ids != null) nav.currentBackStackEntry?.savedStateHandle?.set(ROUTINE_IDS, ids)
     }
-    fun switchSong(id: Long) {
+    fun switchSong(id: Long, ids: LongArray?) {
         nav.navigate(Routes.practiceViewer(id, true)) { popUpTo(Routes.PRACTICE_VIEWER) { inclusive = true } }
+        if (ids != null) nav.currentBackStackEntry?.savedStateHandle?.set(ROUTINE_IDS, ids)
     }
     fun settings() = nav.navigate(Routes.SETTINGS)
     fun back() { nav.popBackStack() }
@@ -73,6 +81,7 @@ fun StudyBar(active: Tab = Tab.HOME) {
     }
 }
 
+internal const val ROUTINE_IDS = "practiceRoutineIds"
 private const val OPEN_LESSON = "openLessonEditor"
 private const val NEW_LESSON_SHEET = "newLessonSheet"
 

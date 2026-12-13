@@ -52,8 +52,8 @@ class LessonInboxTest {
                 SeedData.seed(db)
                 val folder = db.sheetDirectoryDao().getAllOnce().single { it.name == "연주곡" }
                 val song = test.sheetRepository.insertSheet(SheetMusic(0, "소나티네 1악장", null, folder.id, null, null, 1, 1))
-                test.study.change(song) { it.copy(stage = Stage.WORK, assignment = "첫 네 마디") }
-                test.study.change(10) { it.copy(stage = Stage.WORK, assignment = "지난 숙제", feedback = "전 레슨 피드백", bpm = 82) }
+                test.study.change(song) { it.copy(inRoutine = true, stage = Stage.WORK, assignment = "첫 네 마디") }
+                test.study.change(10) { it.copy(inRoutine = true, stage = Stage.WORK, assignment = "지난 숙제", feedback = "전 레슨 피드백", bpm = 82) }
             }
             app.container = test
             run(test, db)
@@ -68,7 +68,7 @@ class LessonInboxTest {
         }
     }
 
-    @Test fun autoImportOnceAndUpdatePracticeList() = isolated { test, _ ->
+    @Test fun autoImportOnceWithoutReplacingPracticeList() = isolated { test, _ ->
         runBlocking {
             val inbox = test.lessonInbox
             val bytes = lessonZip(sample, "11.pdf" to lessonScore(Color.YELLOW, Color.WHITE))
@@ -91,6 +91,7 @@ class LessonInboxTest {
             check(old.stage == Stage.PASS && old.bpm == 82 && old.assignment.isEmpty())
             check(old.feedback == "전 레슨 피드백" && state.lessons.single().items.first().feedback.isEmpty())
             check(state.byId.getValue(11).plan.stage == Stage.PREVIEW)
+            check(10L in state.currentIds && 11L !in state.currentIds)
             val piece = state.current.single { it.title == "소나티네 1악장" }
             check(piece.plan.stage == Stage.AGAIN && piece.plan.assignment == "첫 네 마디")
             check(piece.plan.feedback == "왼손을 작게")
@@ -153,7 +154,8 @@ class LessonInboxTest {
             test.practicePrefs.edit().remove("lesson_draft").apply()
             val piece = valid.replace("\"czerny\":10", "\"title\":\"새 연주곡\",\"new\":true").replace("통과","연습 중")
             inbox.apply(inbox.preview({ lessonZip(piece).inputStream() }))
-            check(test.study.state.first().current.any { it.title == "새 연주곡" && it.pages == 0 })
+            val added = test.study.state.first().lessonSongs.single { it.title == "새 연주곡" }
+            check(added.pages == 0 && !added.plan.inRoutine)
         }
     }
 
@@ -190,6 +192,12 @@ class LessonInboxTest {
                     find(hasText("확인") and hasClickAction()).performClick()
                     find(hasText("홈") and hasClickAction()).performClick()
                     find(hasText("하농과 초견")).performScrollTo().assertIsDisplayed()
+                    find(hasText("목록 편집")).performScrollTo().performClick()
+                    find(hasContentDescription("간추린 체르니 10번 곡 곡 교체 및 시간 변경")).performScrollTo().performClick()
+                    find(hasText("교체할 곡 검색") and hasSetTextAction()).performTextInput("체르니 11번")
+                    find(hasText("간추린 체르니 11번 곡") and hasClickAction() and hasAnyAncestor(isDialog())).performClick()
+                    find(hasText("교체하기")).performClick()
+                    find(hasText("편집 완료")).performScrollTo().performClick()
                     find(hasContentDescription("간추린 체르니 11번 곡 연습 시작")).performScrollTo().performClick()
                     if (mode == "PHONE") {
                         find(hasContentDescription("1쪽")).performScrollTo().assertIsDisplayed()

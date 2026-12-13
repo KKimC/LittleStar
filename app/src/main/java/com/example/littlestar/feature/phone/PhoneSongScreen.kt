@@ -57,6 +57,7 @@ import com.example.littlestar.core.util.formatPracticeTime
 import com.example.littlestar.core.util.formatTime
 import com.example.littlestar.feature.practice.RecordingUiState
 import com.example.littlestar.feature.study.studyViewModel
+import com.example.littlestar.feature.practice.RoutineBar
 import com.example.littlestar.data.audio.AudioRecorder
 import com.example.littlestar.di.LocalAppContainer
 import com.example.littlestar.domain.model.PracticeSession
@@ -67,6 +68,7 @@ import com.example.littlestar.feature.metronome.PhoneMetronomeCard
 import com.example.littlestar.feature.detail.PracticeTimerUiState
 import com.example.littlestar.feature.detail.SheetDetailViewModel
 import com.example.littlestar.feature.detail.SheetFolder
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 /**
@@ -79,6 +81,7 @@ fun PhoneSongScreen(
     onBack: () -> Unit,
     onAppendPages: () -> Unit,
     autoStart: Boolean = false,
+    routineIds: LongArray? = null,
 ) {
     val container = LocalAppContainer.current
     val context = LocalContext.current
@@ -128,25 +131,28 @@ fun PhoneSongScreen(
     var memo by rememberSaveable(sheetId) { mutableStateOf("") }
     var showDeleteSheet by rememberSaveable { mutableStateOf(false) }
     val study by studyViewModel().state.collectAsState()
-    val queue = study.current
+    val queue = remember(study, routineIds) { study.practiceQueue(routineIds) }
     val position = queue.indexOfFirst { it.id == sheetId }
     var switching by remember { mutableStateOf(false) }
     fun switchTo(index: Int) {
         val song = queue.getOrNull(index) ?: return
         if (switching) return
         switching = true
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             if (recordingUiState.isRecording) viewModel.stopRecording()
             if (practiceTimer.isRunning) viewModel.stopPractice(memo)
             container.metronomeController.stop()
-            nav.switchPaperSong(song.id)
+            nav.switchPaperSong(song.id, routineIds)
         }
     }
 
     // 연습 중 뒤로 가면 세션을 저장하고 나간다.
     fun handleBack() {
+        if (switching) return
         if (practiceTimer.isRunning) {
-            scope.launch {
+            switching = true
+            scope.launch(Dispatchers.Main.immediate) {
+                if (recordingUiState.isRecording) viewModel.stopRecording()
                 viewModel.stopPractice(memo)
                 onBack()
             }
@@ -160,7 +166,14 @@ fun PhoneSongScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            PianoTopBar(title = "곡 상세", onBack = ::handleBack)
+            Column {
+                PianoTopBar(title = "곡 상세", onBack = ::handleBack)
+                if (routineIds != null && practiceTimer.isRunning && position >= 0) {
+                    RoutineBar(queue, position, study.roundSeconds[sheetId] ?: 0L,
+                        practiceTimer.elapsedSeconds, visible = true, enabled = !switching,
+                        next = { switchTo(position + 1) }, finish = ::handleBack)
+                }
+            }
         },
     ) { innerPadding ->
         if (detail == null) {
@@ -225,7 +238,7 @@ fun PhoneSongScreen(
                 PracticeTimerCard(
                     timer = practiceTimer,
                     onStart = viewModel::startPractice,
-                    onStop = { scope.launch { viewModel.stopPractice(memo); memo = "" } },
+                    onStop = { scope.launch(Dispatchers.Main.immediate) { viewModel.stopPractice(memo); memo = "" } },
                 )
 
                 if (position >= 0 && queue.size > 1) {
@@ -233,7 +246,9 @@ fun PhoneSongScreen(
                         verticalAlignment = Alignment.CenterVertically) {
                         TextButton({ switchTo(position - 1) }, enabled = !switching && position > 0) { Text("이전 곡") }
                         Text("${position + 1} / ${queue.size}곡")
-                        TextButton({ switchTo(position + 1) }, enabled = !switching && position < queue.lastIndex) { Text("다음 곡") }
+                        if (routineIds == null || !practiceTimer.isRunning) {
+                            TextButton({ switchTo(position + 1) }, enabled = !switching && position < queue.lastIndex) { Text("다음 곡") }
+                        } else Spacer(Modifier.width(72.dp))
                     }
                 }
 
@@ -281,7 +296,7 @@ fun PhoneSongScreen(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteSheet = false
-                    scope.launch {
+                    scope.launch(Dispatchers.Main.immediate) {
                         if (practiceTimer.isRunning) viewModel.stopPractice(memo)
                         viewModel.deleteSheet()
                         onBack()

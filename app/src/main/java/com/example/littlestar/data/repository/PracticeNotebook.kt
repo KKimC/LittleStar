@@ -17,16 +17,19 @@ class PracticeNotebook(private val db: PianoFlowDatabase, private val changed: (
         selection.update { if (task == null) it - song else it + (song to task) }
     }
 
-    val entries = dao.observeExercises().map { rows -> rows.mapNotNull { row ->
+    val entries = dao.observeExercises().map { rows -> rows.mapNotNull(::decode) }.distinctUntilChanged()
+    internal suspend fun globalEntries() = dao.exercises(0).mapNotNull(::decode)
+
+    private fun decode(row: CloudRow): Exercise? {
         val data = row.json()
-        if (data.optBoolean("removed")) return@mapNotNull null
-        val type = EntryType.entries.find { it.name == data.optString("type") } ?: return@mapNotNull null
-        Exercise(row.song, type, data.optString("title"), row.id, data.optInt("page", 1),
+        if (data.optBoolean("removed")) return null
+        val type = EntryType.entries.find { it.name == data.optString("type") } ?: return null
+        return Exercise(row.song, type, data.optString("title"), row.id, data.optInt("page", 1),
             data.optString("hand", "양손"), data.optInt("target").takeIf { it > 0 }, data.optInt("goal"),
             data.optBoolean("done"), data.optString("task").ifBlank { null }, data.optLong("date", row.at),
             data.optInt("seconds"), data.optInt("actual").takeIf { it > 0 },
             Outcome(data.optInt("success"), data.optInt("failed"), data.optString("difficulty"), data.optInt("rest")))
-    } }.distinctUntilChanged()
+    }
 
     internal suspend fun write(e: Exercise, remove: Boolean = false) {
         val info = JSONObject().put("type", e.type.name).put("title", e.title).put("page", e.page)

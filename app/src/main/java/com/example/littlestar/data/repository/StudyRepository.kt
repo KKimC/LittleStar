@@ -74,9 +74,74 @@ class StudyRepository(
         changed()
     }
 
-    suspend fun reorder(ids: List<Long>) {
-        db.withTransaction { ids.forEachIndexed { i, id -> write(id, get(id).copy(position = (i + 1) * 10)) } }
+    private suspend fun routineSnapshot(): StudyState {
+        val plans = dao.allPlans().associate { it.sheetId to it.plan }
+        val songs = db.sheetMusicDao().getAllOnce().map {
+            val sheet = it.toDomain()
+            StudySong(sheet, 0, plans[sheet.id] ?: sheet.defaultPlan())
+        }
+        return StudyState(songs, exercises = notebook.globalEntries())
+    }
+
+    // 순서를 한 번에 저장한다. 예전 버전에서 위치가 모두 0이던 곡들도 교체한 자리를 유지한다.
+    private suspend fun saveOrder(songs: List<StudySong>) {
+        songs.forEachIndexed { index, song ->
+            val plan = song.plan.copy(position = (index + 1) * 10)
+            if (plan != get(song.id)) write(song.id, plan)
+        }
+    }
+
+    suspend fun move(id: Long, step: Int) {
+        db.withTransaction {
+            val queue = routineSnapshot().current.toMutableList()
+            val from = queue.indexOfFirst { it.id == id }
+            if (from !in queue.indices || from + step !in queue.indices) return@withTransaction
+            queue.add(from + step, queue.removeAt(from))
+            saveOrder(queue)
+        }
         changed()
+    }
+
+    // from이 없으면 맨 뒤에 추가, to가 없으면 제외, 같은 곡이면 시간만 수정한다.
+    // 다른 기기에서 먼저 바꿨다면 새로 들어온 곡이나 이미 보관한 곡은 건드리지 않는다.
+    suspend fun editRoutine(from: Long?, to: Long?, minutes: Int? = null): Boolean {
+        require(from != null || to != null)
+        require(minutes == null || minutes in 0..999)
+        val saved = db.withTransaction {
+            val state = routineSnapshot()
+            val queue = state.current.toMutableList()
+            val index = if (from == null) queue.size else queue.indexOfFirst { it.id == from }
+            if (index < 0 || (to != from && to in state.currentIds)) return@withTransaction false
+            val old = queue.getOrNull(index)
+            val song = state.byId[to]
+            if (to != null && song?.plan?.visible != true) return@withTransaction false
+            if (old != null) {
+                queue.removeAt(index)
+                if (from != to) {
+                    write(old.id, old.plan.copy(inRoutine = false, position = 0))
+                    val hanon = state.routine
+                    if (hanon != null && old.plan.course == Course.HANON && old.plan.number in state.hanon) {
+                        // '매일 모두'는 해당 곡만 빼고, 순환 자리의 교체는 사용자가 확인한 뒤 고정한다.
+                        val left = state.hanon - requireNotNull(old.plan.number)
+                        notebook.write(hanon.copy(title = left.joinToString(",")), remove = left.isEmpty())
+                        db.queue(0, "하농 루틴")
+                    }
+                }
+            }
+            if (song != null) {
+                val p = song.plan
+                val plan = p.copy(
+                    inRoutine = from != to || p.inRoutine,
+                    minutes = minutes ?: old?.plan?.minutes ?: p.minutes,
+                    stage = if (from != to && p.stage == Stage.NEW) Stage.WORK else p.stage,
+                )
+                queue.add(index, song.copy(plan = plan))
+            }
+            saveOrder(queue)
+            true
+        }
+        if (saved) changed()
+        return saved
     }
 
     suspend fun changeGoal(transform: (PracticeGoal) -> PracticeGoal) = diagnostics.measure(Operation.GOAL_EDIT) {

@@ -36,6 +36,7 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}, running: Bool
     val vm = studyViewModel()
     val state by vm.state.collectAsState()
     val song = state.byId[sheetId] ?: return
+    RoutineError(vm)
     val plan = song.plan
     val sessions = state.perSong[sheetId].orEmpty()
     val history = state.lessons.filter { l -> l.items.any { it.sheetId == sheetId } }
@@ -58,15 +59,15 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}, running: Bool
         if (plan.feedback.isNotBlank()) Text("피드백  ${plan.feedback}")
         if (plan.assignment.isNotBlank()) Text("숙제  ${plan.assignment}")
         FlowRow(Modifier.fillMaxWidth()) {
-            if (!plan.active) TextButton({ vm.change(song) { it.copy(stage =
-                if (it.stage == Stage.PASS || it.stage == Stage.KEEP) Stage.REVIEW else Stage.WORK, archived = false) } }) {
-                Text(if (plan.stage == Stage.PASS || plan.stage == Stage.KEEP) "복습 시작" else "연습 목록에 추가")
-            } else TextButton({ vm.change(song) { it.copy(stage = Stage.PASS) } }) { Text("곡 완료") }
+            if (song.id !in state.currentIds && plan.visible) {
+                TextButton({ vm.editRoutine(null, song.id) }) { Text("연습 목록에 추가") }
+            }
+            if (plan.active) TextButton({ vm.change(song) { it.copy(stage = Stage.PASS) } }) { Text("곡 완료") }
             if (plan.course == Course.PIECE && plan.stage == Stage.PASS) TextButton({
                 vm.change(song) { it.copy(stage = Stage.KEEP) }
             }) { Text("레퍼토리에 추가") }
-            if (next != null && plan.stage == Stage.PASS) TextButton({
-                vm.change(next) { it.copy(stage = if (it.course == Course.CZERNY) Stage.PREVIEW else Stage.WORK) }
+            if (next != null && next.id !in state.currentIds && plan.stage == Stage.PASS) TextButton({
+                vm.editRoutine(null, next.id)
             }) { Text("${next.plan.number}번 추가") }
             TextButton({ expanded = !expanded }) { Text(if (expanded) "접기" else "진도와 레슨 내역") }
         }
@@ -83,7 +84,7 @@ fun SongPlanCard(sheetId: Long, onBpmChanged: (Int?) -> Unit = {}, running: Bool
     }
     if (edit) PlanDialog(song, { edit = false }) { updated ->
         if (updated.bpm != plan.bpm) onBpmChanged(updated.bpm)
-        vm.change(song) { updated.copy(bpm = if (updated.bpm == plan.bpm) it.bpm else updated.bpm) }
+        vm.change(song) { updated.copy(inRoutine = it.inRoutine, position = it.position, bpm = if (updated.bpm == plan.bpm) it.bpm else updated.bpm) }
         edit = false
     }
 }
@@ -105,7 +106,7 @@ internal fun PlanDialog(song: StudySong, dismiss: () -> Unit, save: (Plan) -> Un
     val valid = listOf(bpm, target).all { it.isBlank() || it.toIntOrNull() in 30..240 }
     AlertDialog(onDismissRequest = dismiss, title = { Text(song.title) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Caption("진도 · 연습 중, 검사 준비, 예습, 재연습, 복습은 매일 목록에 표시됩니다.")
+            Caption("진도와 연습 목록은 따로 관리해요. 목록은 홈에서 직접 편집하세요.")
             Choices(Stage.entries.toList(), stage, { it.label }) { stage = it }
             if (song.sheet.czernyNumber == null && song.sheet.composer != "하농") {
                 Choices(Course.entries.toList(), course, { it.label }) { course = it }

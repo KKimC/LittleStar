@@ -20,6 +20,7 @@ import com.example.littlestar.domain.model.*
 @Composable
 fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     val nav = LocalStudyNav.current
+    RoutineError(vm)
     val app = LocalAppContainer.current
     val dirs by vm.directories.collectAsState()
     val cloud by com.example.littlestar.feature.sync.cloudViewModel().state.collectAsState()
@@ -39,7 +40,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
         s.title.contains(query.trim(), true) && when (filter) {
             "보관" -> p.archived && p.trashedAt == null
             "휴지통" -> p.trashedAt != null
-            "현재 연습" -> p.active
+            "현재 연습" -> s.id in state.currentIds
             "전체" -> p.visible
             "레퍼토리" -> p.visible && p.stage == Stage.KEEP
             else -> p.visible && s.sheet.directoryId == selected
@@ -91,8 +92,7 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
                         TextButton({ vm.change(song) { it.copy(trashedAt = null, archived = false) } }) { Text("복원") }
                         if (p.trashedAt != null) TextButton({ purge = song.id }) { Text("영구 삭제") }
                     } else {
-                        if (!p.active) IconButton({ vm.change(song) { it.copy(stage =
-                            if (it.stage == Stage.PASS || it.stage == Stage.KEEP) Stage.REVIEW else Stage.WORK) } }) {
+                        if (song.id !in state.currentIds) IconButton({ vm.editRoutine(null, song.id) }) {
                             Icon(Icons.Default.AddCircleOutline, "${song.title} 연습 목록에 추가")
                         }
                         TextButton({ edit = song.id }) { Text("진도") }
@@ -107,7 +107,10 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
         }
     }
     edit?.let { state.byId[it] }?.let { song ->
-        PlanDialog(song, { edit = null }) { updated -> vm.change(song) { updated }; edit = null }
+        PlanDialog(song, { edit = null }) { updated ->
+            vm.change(song) { updated.copy(inRoutine = it.inRoutine, position = it.position) }
+            edit = null
+        }
     }
     if (empty) AlertDialog(onDismissRequest = { empty = false }, title = { Text("${days}일 지난 곡 영구 삭제") },
         text = { Text("검색과 관계없이 휴지통의 ${expired.size}곡과 모든 연습 기록이 사라져요. 되돌릴 수 없어요.") },

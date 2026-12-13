@@ -38,6 +38,8 @@ data class Plan(
     val archived: Boolean = false,
     val trashedAt: Long? = null,
     val updatedAt: Long = 0,
+    // 레슨 진도와 독립적으로, 직접 편집한 연습 목록에만 사용한다.
+    val inRoutine: Boolean = false,
 ) {
     val visible get() = !archived && trashedAt == null
     val active get() = stage.active && visible
@@ -80,19 +82,32 @@ data class StudyState(
     val routine = exercises.firstOrNull { it.type == EntryType.HANON }
     val hanon = routine?.hanonToday(today).orEmpty()
     val current = songs.filter {
-        it.plan.active || (it.plan.visible && it.plan.course == Course.HANON && it.plan.number in hanon)
+        it.plan.visible && (it.plan.inRoutine || (it.plan.course == Course.HANON && it.plan.number in hanon))
     }.sortedWith(
         compareBy({ it.plan.position }, { it.plan.course.ordinal }, { it.plan.number ?: Int.MAX_VALUE }, { it.title })
     )
     val byId = songs.associateBy { it.id }
+    val currentIds = current.mapTo(mutableSetOf()) { it.id }
+    fun practiceQueue(ids: LongArray?): List<StudySong> = if (ids == null) current else
+        ids.asSequence().mapNotNull(byId::get).filter { it.plan.visible }.toList()
+    // 새 숙제는 다음 레슨 준비에 남기되, 직접 편집한 연습 목록은 바꾸지 않는다.
+    val lessonSongs = (current + lessons.firstOrNull()?.items.orEmpty().mapNotNull { byId[it.sheetId] })
+        .distinctBy { it.id }.filter { it.plan.active }
     val perSong = sessions.groupBy { it.sheetMusicId }
     val sinceLesson = sessions.filter { it.startedAt >= (lessons.firstOrNull()?.date ?: 0L) }
     val practicedToday = sessions.filter { it.startedAt.localDay() == today }
     val secondsToday = practicedToday.groupBy { it.sheetMusicId }.mapValues { (_, rows) -> rows.seconds() }
-    fun done(song: StudySong): Boolean {
-        val seconds = secondsToday[song.id] ?: return false
-        return seconds > 0 && seconds >= song.plan.minutes * 60L
-    }
+    // 처음부터 연습해도 일일 목표와 통계에는 앞선 연습까지 모두 포함한다.
+    private val restart = exercises.firstOrNull { it.type == EntryType.ROUTINE_START && it.at.localDay() == today }?.at
+    val roundSeconds = if (restart == null) secondsToday else practicedToday.filter { it.startedAt >= restart }
+        .groupBy { it.sheetMusicId }.mapValues { (_, rows) -> rows.seconds() }
+    private fun reached(song: StudySong, seconds: Long?) =
+        seconds != null && seconds > 0 && seconds >= song.plan.minutes * 60L
+
+    fun roundDone(song: StudySong) = reached(song, roundSeconds[song.id])
+    val remaining = current.filterNot(::roundDone)
+    val canContinue = remaining.isNotEmpty() && current.any { (roundSeconds[it.id] ?: 0L) > 0 }
+    fun done(song: StudySong) = reached(song, secondsToday[song.id])
     val completedCount = current.count(::done)
     val goalReached: Boolean get() {
         val all = current.isNotEmpty() && completedCount == current.size

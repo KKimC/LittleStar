@@ -126,15 +126,62 @@ class StudyWorkflowTest {
         check(dao.getByNumber(31)?.lessonNote == "손목")
     }
 
+    @Test fun migrateOldPracticeListWithoutChangingOrderOrTime() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val config = androidx.sqlite.db.SupportSQLiteOpenHelper.Configuration.builder(context)
+            .callback(object : androidx.sqlite.db.SupportSQLiteOpenHelper.Callback(12) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE practice_plan(stage TEXT, position INTEGER, minutes INTEGER)")
+                    Stage.entries.forEachIndexed { index, stage ->
+                        db.execSQL("INSERT INTO practice_plan VALUES(?, ?, ?)", arrayOf(stage.name, 100 - index, index))
+                    }
+                }
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, old: Int, new: Int) = Unit
+            }).build()
+        androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory().create(config).use { helper ->
+            val database = helper.writableDatabase
+            com.example.littlestar.data.local.MIGRATION_12_13.migrate(database)
+            database.query("SELECT stage, position, minutes, inRoutine FROM practice_plan ORDER BY minutes").use { rows ->
+                Stage.entries.forEachIndexed { index, stage ->
+                    check(rows.moveToNext() && rows.getString(0) == stage.name)
+                    check(rows.getInt(1) == 100 - index && rows.getInt(2) == index)
+                    check((rows.getInt(3) == 1) == stage.active)
+                }
+            }
+        }
+    }
+
+    @Test fun swapFromUnorderedListIsAtomic() = runBlocking {
+        SeedData.seed(db)
+        for (id in 1L..3L) study.change(id) { it.copy(stage = Stage.WORK, inRoutine = true, minutes = 10) }
+        study.change(4L) { it.copy(stage = Stage.PREVIEW, assignment = "오른손", minutes = 5) }
+        check(!study.editRoutine(2L, 3L))
+        check(!study.editRoutine(2L, -1L))
+        check(study.state.first().current.map { it.id } == listOf(1L, 2L, 3L))
+        check(study.editRoutine(2L, 4L))
+        check(!study.editRoutine(2L, 5L))
+        val state = study.state.first()
+        check(state.current.map { it.id } == listOf(1L, 4L, 3L))
+        check(state.current[1].plan.let { it.stage == Stage.PREVIEW && it.minutes == 10 && it.assignment == "오른손" })
+        check(study.get(2L).let { !it.inRoutine && it.stage == Stage.WORK })
+        check(study.editRoutine(4L, 4L, 0))
+        check(study.state.first().current[1].plan.minutes == 0)
+    }
+
     @Test fun newAssignmentAndReviewPreserveEarlierLessons() = runBlocking {
         SeedData.seed(db)
         val first = LessonItem(1, "체르니 1", Stage.AGAIN, "손목", "천천히")
         val next = LessonItem(2, "체르니 2", Stage.PREVIEW, "", "오른손")
         study.saveLesson(100, null, "지난주", listOf(first, next))
-        study.reorder(listOf(2L, 1L))
+        check(study.state.first().current.isEmpty())
+        check(study.editRoutine(null, 1L, 10))
+        check(study.editRoutine(null, 2L, 10))
+        study.move(2L, -1)
         check(study.state.first().current.map { it.id } == listOf(2L, 1L))
         study.saveLesson(200, 22222, "이번 주", listOf(first.copy(stage = Stage.PASS, feedback = "좋아요"),
             next.copy(stage = Stage.CHECK)))
+        check(study.state.first().current.map { it.id } == listOf(2L, 1L))
+        check(study.editRoutine(1L, null))
         study.change(2) { it.copy(trashedAt = 300) }
         check(study.state.first().current.isEmpty())
         study.change(2) { it.copy(trashedAt = null) }
@@ -145,6 +192,8 @@ class StudyWorkflowTest {
         study.change(1) { it.copy(stage = Stage.REVIEW, archived = true) }
         check(study.state.first().current.single().id == 2L)
         study.change(1) { it.copy(archived = false) }
+        check(study.state.first().current.single().id == 2L)
+        check(study.editRoutine(null, 1L))
         check(study.state.first().current.size == 2)
         db.sheetMusicDao().deleteById(1)
         check(study.state.first().lessons.last().items.first() == first)

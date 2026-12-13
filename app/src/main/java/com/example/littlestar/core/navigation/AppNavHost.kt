@@ -2,6 +2,7 @@ package com.example.littlestar.core.navigation
 
 import androidx.compose.runtime.Composable
 import com.example.littlestar.feature.study.studyGraph
+import com.example.littlestar.feature.study.ROUTINE_IDS
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -63,6 +64,7 @@ fun AppNavHost(
             val autoStart = backStackEntry.arguments?.getBoolean(Routes.ARG_AUTO_START) ?: false
             PracticeViewerScreen(
                 sheetId = sheetId,
+                routineIds = backStackEntry.savedStateHandle[ROUTINE_IDS],
                 autoStart = autoStart,
                 onBack = { navController.popBackStack() },
             )

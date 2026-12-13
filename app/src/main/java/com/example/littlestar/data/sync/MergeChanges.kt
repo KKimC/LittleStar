@@ -16,6 +16,7 @@ internal fun now() = System.currentTimeMillis()
 
 internal fun Plan.fields() = mapOf(
     "course" to course.name, "number" to number, "stage" to stage.name, "position" to position,
+    "inRoutine" to inRoutine,
     "minutes" to minutes, "targetBpm" to targetBpm, "bpm" to bpm, "section" to section,
     "hand" to hand, "repetitions" to repetitions, "memorized" to memorized, "feedback" to feedback,
     "assignment" to assignment, "startedAt" to startedAt, "archived" to archived, "trashedAt" to trashedAt,
@@ -32,6 +33,7 @@ private fun Map<String, Any?>.plan(rev: Long) = Plan(
     this["section"] as? String ?: "", this["hand"] as? String ?: "양손", int("repetitions") ?: 0,
     this["memorized"] == true, this["feedback"] as? String ?: "", this["assignment"] as? String ?: "",
     long("startedAt"), this["archived"] == true, long("trashedAt"), rev,
+    inRoutine = this["inRoutine"] as? Boolean ?: Stage.valueOf(getValue("stage").toString()).active,
 )
 private fun Map<String, Any?>.goal(rev: Long) =
     PracticeGoal(GoalType.valueOf(getValue("type").toString()), int("minutes") ?: 60, this["quietRecording"] != false, rev)

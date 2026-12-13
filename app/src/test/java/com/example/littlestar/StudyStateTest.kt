@@ -8,7 +8,7 @@ class StudyStateTest {
     private val today = 1_700_000_000_000L
     private fun song(id: Long, number: Int) = StudySong(
         SheetMusic(id, "체르니 $number", null, 1, number, null, 0, 0),
-        0, Plan(Course.CZERNY, number, Stage.WORK, minutes = 1)
+        0, Plan(Course.CZERNY, number, Stage.WORK, minutes = 1, inRoutine = true)
     )
     private fun session(id: Long, seconds: Int) =
         PracticeSession(id, id, today, 0, today + seconds * 1000L, seconds, null, PracticeSessionStatus.COMPLETED)
@@ -24,6 +24,22 @@ class StudyStateTest {
         assertTrue(complete.copy(goal = PracticeGoal(GoalType.SONGS)).goalReached)
         assertFalse(complete.copy(goal = PracticeGoal()).goalReached)
         assertEquals(0, complete.copy(today = today.localDay().plusDays(1)).completedCount)
+    }
+
+    @Test fun resumeSkipsCompletedAndRestartKeepsDailyTotals() {
+        val songs = listOf(song(1, 1), song(2, 2), song(3, 3))
+        val before = StudyState(songs, listOf(session(1, 60), session(2, 15), session(3, 100)), today = today.localDay())
+        assertTrue(before.canContinue)
+        assertEquals(2L, before.remaining.single().id)
+        val reset = before.copy(exercises = listOf(Exercise(0, EntryType.ROUTINE_START, "", at = today + 120_000)))
+        assertFalse(reset.canContinue)
+        assertEquals(songs, reset.remaining)
+        assertEquals(175L, reset.practicedToday.seconds())
+        assertEquals(2, reset.completedCount)
+        val again = reset.copy(sessions = before.sessions + session(1, 20).copy(startedAt = today + 121_000))
+        assertTrue(again.canContinue)
+        assertEquals(20L, again.roundSeconds[1L])
+        assertEquals(80L, again.secondsToday[1L])
     }
 
     @Test fun reviewsUseLastPracticeAndNeverIncludeTrashOrTodaysWork() {
