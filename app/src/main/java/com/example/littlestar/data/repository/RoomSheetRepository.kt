@@ -63,7 +63,7 @@ class RoomSheetRepository(
         sheetMusicDao.getByDirectory(directoryId).map { it.toDomain() }
 
     override suspend fun moveSheet(sheetId: Long, directoryId: Long) = diagnostics.measure(Operation.SHEET_MOVE, sheetId, directoryId) {
-        sheetMusicDao.moveToDirectory(sheetId, directoryId)
+        check(sheetMusicDao.moveToDirectory(sheetId, directoryId) == 1) { "이동할 악보가 없습니다." }
         changed(sheetId, "악보 이동")
     }
 

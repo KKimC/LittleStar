@@ -13,6 +13,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.littlestar.domain.model.AppMode
+import com.example.littlestar.domain.model.PracticeSession
+import com.example.littlestar.domain.model.PracticeSessionStatus
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -87,7 +89,7 @@ class SheetGesturesTest {
         mode: AppMode,
         images: List<ByteArray>? = null,
         song: String? = null,
-        usePrintFolder: Boolean = false,
+        existingFolder: String? = null,
         verify: (String) -> Unit,
     ) {
         assumeTrue(args.getString("scoreGestures") == "true")
@@ -101,7 +103,7 @@ class SheetGesturesTest {
         val folder = "Etude-${System.currentTimeMillis()}"
         val title = song ?: folder
         val dir = runBlocking {
-            if (usePrintFolder) app.sheetRepository.observeDirectories().first().single { it.name == "프린트 악보" }.id
+            if (existingFolder != null) app.sheetRepository.observeDirectories().first().single { it.name == existingFolder }.id
             else app.getSheetsUseCase.addDirectory(folder)
         }
         var added: Long? = null
@@ -117,7 +119,7 @@ class SheetGesturesTest {
                 settings.setViewerMode(oldViewer)
                 oldMode?.let { settings.setAppMode(it) }
                 oldDirectory?.let { settings.selectDirectory(it) }
-                if (usePrintFolder) added?.let { app.deleteSheetUseCase(it) }
+                if (existingFolder != null) added?.let { app.deleteSheetUseCase(it) }
                 else app.deleteDirectoryUseCase(dir)
             }
         }
@@ -218,10 +220,66 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun moveExistingSonatinaToPrint() {
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        withScore(mode, listOf(score(1)), "Sonatina in G Major", existingFolder = "간추린 체르니 100") { title ->
+            val latest = "최근 등록 · $title  (1쪽)"
+            find(hasText(latest)).performScrollTo().performClick()
+            find(hasText("저장 폴더 · 간추린 체르니 100")).assertExists()
+            val id = runBlocking {
+                app.sheetRepository.observeAllSheets().first().single { it.title == title }.id
+            }
+            val session = runBlocking {
+                app.practiceRepository.insertSession(
+                    PracticeSession(0, id, 2000, 0, 62000, 60, "test", PracticeSessionStatus.COMPLETED)
+                )
+            }
+            find(hasText("폴더 이동") and hasClickAction()).performScrollTo().performClick()
+            find(hasText("프린트 악보") and hasAnyAncestor(isDialog())).performClick()
+            find(hasText("저장 폴더 · 프린트 악보")).assertIsDisplayed()
+            capture("print-moved")
+            find(hasContentDescription("뒤로가기")).performClick()
+            find(hasText(latest)).performScrollTo()
+            find(hasText("간추린 체르니 100") and hasClickAction()).performScrollTo().performClick()
+            find(hasText("간추린 체르니 1번 곡") and hasClickAction()).performScrollTo()
+            ui.onNodeWithText(latest).assertDoesNotExist()
+            ui.onNodeWithText(title).assertDoesNotExist()
+            find(hasText("프린트 악보") and hasClickAction()).performScrollTo().performClick()
+            if (landscape) find(hasText("이어서 연습하기") and hasText(title)).assertExists()
+            find(hasText(latest)).performScrollTo().performClick()
+            find(hasText("저장 폴더 · 프린트 악보")).assertIsDisplayed()
+            runBlocking {
+                val detail = requireNotNull(app.getSheetDetailUseCase(id).first())
+                check(detail.pages.size == 1 && detail.practiceSessions.single().id == session)
+                check(app.sheetRepository.observeAllSheets().first().single { it.title == title }.id == id)
+            }
+        }
+    }
+
+    @Test fun newScoreAfterBrowsingCzerny() {
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
+        withScore(mode, listOf(score(1)), "Test study", existingFolder = "간추린 체르니 100") {
+            find(hasText("악보") and hasClickAction()).performClick()
+            find(hasText("악보 촬영")).performClick()
+            find(hasText("저장 위치 · 프린트 악보")).performScrollTo().assertIsDisplayed()
+            find(hasText("간추린 체르니 100") and hasClickAction()).performScrollTo().performClick()
+            find(hasText("저장 위치 · 간추린 체르니 100")).assertExists()
+            find(hasContentDescription("뒤로가기")).performClick()
+            find(hasText("종이 악보 추가")).performClick()
+            find(hasText("저장 위치 · 프린트 악보")).assertExists()
+            find(hasText("간추린 체르니 100") and hasAnyAncestor(isDialog())).performClick()
+            find(hasText("저장 위치 · 간추린 체르니 100")).assertExists()
+            find(hasText("취소") and hasAnyAncestor(isDialog())).performClick()
+        }
+    }
+
     @Test fun recentBelongsToSelectedDirectory() {
         val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val mode = if (landscape) AppMode.TABLET else AppMode.PHONE
-        withScore(mode, listOf(score(1)), "Sonatine in G major", usePrintFolder = true) { title ->
+        withScore(mode, listOf(score(1)), "Sonatine in G major", existingFolder = "프린트 악보") { title ->
             val latest = "최근 등록 · $title  (1쪽)"
             find(hasText(latest)).performScrollTo()
             find(hasText("간추린 체르니 100") and hasClickAction()).performScrollTo().performClick()

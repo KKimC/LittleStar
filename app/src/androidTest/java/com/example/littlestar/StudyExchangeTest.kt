@@ -136,6 +136,16 @@ class StudyExchangeTest {
                         .add(InputToolType.STYLUS, 80f, 35f, 35L)
                     InkStorage(ctx).saveStrokes(id, 2, listOf(InkMark(Stroke(pen, samples), 0f, 0f, 200f, 300f, layer = 2)))
                 }
+                val pieceTitle = "Sonatina in G Major"
+                if (!bridge && step == 1) {
+                    // 구버전에서 체르니에 잘못 저장된 일반 악보를 재현한다.
+                    SaveScannedSheetUseCase(sheets, files)(pieceTitle, null, song.directoryId, listOf(image(Color.BLUE)))
+                }
+                if (!bridge && step == 3) {
+                    // 태블릿의 폴더 이동을 받기 전에 휴대폰에서 같은 곡의 메모를 편집한다.
+                    val piece = db.sheetMusicDao().getAllOnce().single { it.title == pieceTitle }
+                    sheets.updateLessonNote(piece.id, "손목 힘 빼기")
+                }
                 if (step == 1) cloud.position(id, 1)
                 if (step == 3) {
                     study.change(id) { it.copy(assignment = "5~9마디", section = "A") }
@@ -147,6 +157,19 @@ class StudyExchangeTest {
                 }
                 val result = sync.sync(full = step == 3)
                 check(result.success) { result.error.orEmpty() }
+                if (!bridge) {
+                    val piece = db.sheetMusicDao().getAllOnce().single { it.title == pieceTitle }
+                    val printId = db.sheetDirectoryDao().getAllOnce().single { it.name == "프린트 악보" }.id
+                    check(piece.czernyNumber == null && piece.directoryId == if (step!! <= 2) song.directoryId else printId)
+                    val page = sheets.observePages(piece.id).first().single()
+                    check(files.toFile(page.filePath).readBytes().contentEquals(image(Color.BLUE)))
+                    if (step == 3 || step == 4) check(piece.lessonNote == "손목 힘 빼기")
+                    if (step == 2) {
+                        sheets.moveSheet(piece.id, printId)
+                        check(sync.sync().success)
+                        check(sheets.getSheet(piece.id)?.directoryId == printId)
+                    }
+                }
                 val report = trace.snapshot().text()
                 check("왼손 운지" !in report && "legato" !in report && key !in report)
                 if (!bridge && (step == 1 || step == 2)) {

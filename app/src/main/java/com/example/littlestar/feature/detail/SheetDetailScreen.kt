@@ -112,7 +112,6 @@ fun SheetDetailScreen(
         )
     }
     val uiState by viewModel.uiState.collectAsState()
-    val directories by viewModel.directories.collectAsState()
     val recordings by viewModel.recordings.collectAsState()
     val recordingUiState by viewModel.recordingUiState.collectAsState()
     androidx.compose.runtime.LaunchedEffect(recordingUiState.message) {
@@ -141,7 +140,7 @@ fun SheetDetailScreen(
         } else {
             DetailContent(
                 detail = detail,
-                directories = directories,
+                folder = { SheetFolder(detail.sheet, viewModel) },
                 recordings = recordings,
                 recordingUiState = recordingUiState,
                 onBack = onBack,
@@ -149,10 +148,6 @@ fun SheetDetailScreen(
                 onRescanPages = onRescanPages,
                 onAppendPages = onAppendPages,
                 onSaveNote = viewModel::saveLessonNote,
-                onMoveSheet = {
-                    viewModel.moveSheet(it)
-                    container.getSheetsUseCase.selectDirectory(it)
-                },
                 onDeleteSheet = viewModel::deleteSheet,
                 onDeleteSession = viewModel::deleteSession,
                 onStartRecording = viewModel::startRecording,
@@ -174,7 +169,7 @@ fun SheetDetailScreen(
 @Composable
 private fun DetailContent(
     detail: SheetDetail,
-    directories: List<SheetDirectory>,
+    folder: @Composable () -> Unit,
     recordings: List<Recording>,
     recordingUiState: RecordingUiState,
     onBack: () -> Unit,
@@ -182,7 +177,6 @@ private fun DetailContent(
     onRescanPages: () -> Unit,
     onAppendPages: () -> Unit,
     onSaveNote: (String) -> Unit,
-    onMoveSheet: (Long) -> Unit,
     onDeleteSheet: suspend () -> Unit,
     onDeleteSession: (Long) -> Unit,
     onStartRecording: () -> Unit,
@@ -196,7 +190,6 @@ private fun DetailContent(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    var showMoveDialog by rememberSaveable { mutableStateOf(false) }
     var showDeleteDialog by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -207,7 +200,7 @@ private fun DetailContent(
     ) {
         SheetHeader(
             detail.sheet,
-            folder = directories.firstOrNull { it.id == detail.sheet.directoryId }?.name,
+            folder = folder,
             pageCount = detail.pages.size,
             onRescanPages = onRescanPages,
             onAppendPages = onAppendPages,
@@ -240,35 +233,12 @@ private fun DetailContent(
             Text("연습 시작", style = MaterialTheme.typography.titleSmall)
         }
 
-        Row(
+        OutlinedButton(
+            onClick = { showDeleteDialog = true },
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing),
         ) {
-            OutlinedButton(
-                onClick = { showMoveDialog = true },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("디렉토리 이동")
-            }
-            OutlinedButton(
-                onClick = { showDeleteDialog = true },
-                modifier = Modifier.weight(1f),
-            ) {
-                Text("악보 삭제")
-            }
+            Text("악보 삭제")
         }
-    }
-
-    if (showMoveDialog) {
-        MoveSheetDialog(
-            directories = directories,
-            currentDirectoryId = detail.sheet.directoryId,
-            onDismiss = { showMoveDialog = false },
-            onSelect = { directoryId ->
-                onMoveSheet(directoryId)
-                showMoveDialog = false
-            },
-        )
     }
 
     if (showDeleteDialog) {
@@ -297,6 +267,38 @@ private fun DetailContent(
 }
 
 @Composable
+internal fun SheetFolder(sheet: SheetMusic, viewModel: SheetDetailViewModel) {
+    val directories by viewModel.directories.collectAsState()
+    val current = directories.firstOrNull { it.id == sheet.directoryId } ?: return
+    val library = LocalAppContainer.current.getSheetsUseCase
+    val state by viewModel.moveState.collectAsState()
+    var showDialog by rememberSaveable(sheet.id) { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("저장 폴더 · ${current.name}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        if (directories.size > 1) {
+            val saving = state == SheetDetailViewModel.MoveState.SAVING
+            TextButton(onClick = { showDialog = true }, enabled = !saving) {
+                Text(if (saving) "이동 중" else "폴더 이동")
+            }
+        }
+    }
+    if (state == SheetDetailViewModel.MoveState.FAILED) {
+        Text("폴더를 옮기지 못했어요. 저장 위치를 다시 선택해 주세요.", color = MaterialTheme.colorScheme.error)
+    }
+    if (showDialog) {
+        MoveSheetDialog(
+            directories = directories,
+            currentDirectoryId = current.id,
+            onDismiss = { showDialog = false },
+            onSelect = { id ->
+                showDialog = false
+                viewModel.moveSheet(id, library::selectDirectory)
+            },
+        )
+    }
+}
+
+@Composable
 private fun MoveSheetDialog(
     directories: List<SheetDirectory>,
     currentDirectoryId: Long,
@@ -305,11 +307,11 @@ private fun MoveSheetDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("디렉토리 이동") },
+        title = { Text("폴더 이동") },
         text = {
             if (directories.isEmpty()) {
                 Text(
-                    text = "이동할 디렉토리가 없습니다.",
+                    text = "이동할 폴더가 없습니다.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
@@ -340,7 +342,7 @@ private fun MoveSheetDialog(
 @Composable
 private fun SheetHeader(
     sheet: SheetMusic,
-    folder: String?,
+    folder: @Composable () -> Unit,
     pageCount: Int,
     onRescanPages: () -> Unit,
     onAppendPages: () -> Unit,
@@ -351,7 +353,7 @@ private fun SheetHeader(
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
         )
-        folder?.let { Text("저장 폴더 · $it", style = MaterialTheme.typography.bodyMedium) }
+        folder()
         sheet.composer?.let { composer ->
             Spacer(Modifier.height(Dimens.TinySpacing))
             Text(

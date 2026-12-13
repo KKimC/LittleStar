@@ -2,6 +2,7 @@ package com.example.littlestar.feature.detail
 
 import android.net.Uri
 import com.example.littlestar.feature.practice.RecordingController
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -108,8 +109,26 @@ class SheetDetailViewModel(
         viewModelScope.launch { sheetRepository.updateLessonNote(sheetId, note.ifBlank { null }) }
     }
 
-    fun moveSheet(directoryId: Long) {
-        viewModelScope.launch { sheetRepository.moveSheet(sheetId, directoryId) }
+    enum class MoveState { READY, SAVING, FAILED }
+
+    private val _moveState = MutableStateFlow(MoveState.READY)
+    val moveState = _moveState.asStateFlow()
+
+    fun moveSheet(directoryId: Long, selectDirectory: (Long) -> Unit) {
+        if (_moveState.value == MoveState.SAVING) return
+        _moveState.value = MoveState.SAVING
+        // 바로 뒤로 가도 이동과 동기화 예약을 끝내고, 저장에 성공한 폴더만 연다.
+        saveScope.launch {
+            try {
+                sheetRepository.moveSheet(sheetId, directoryId)
+                selectDirectory(directoryId)
+                _moveState.value = MoveState.READY
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                _moveState.value = MoveState.FAILED
+            }
+        }
     }
 
     fun deleteSession(sessionId: Long) {

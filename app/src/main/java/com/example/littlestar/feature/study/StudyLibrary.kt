@@ -121,21 +121,22 @@ fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
     }
     if (create.isNotBlank()) {
         var name by rememberSaveable { mutableStateOf("") }
-        var folder by rememberSaveable { mutableStateOf(selected ?: dirs.firstOrNull()?.id) }
+        var chosenFolder by rememberSaveable { mutableStateOf<Long?>(null) }
+        val folder = dirs.firstOrNull { it.id == chosenFolder } ?: dirs.suggestNewSheetFolder(selected)
         AlertDialog(onDismissRequest = { create = "" }, title = { Text("$create 추가") },
             text = { Column {
                 OutlinedTextField(name, { name = it }, label = { Text("이름") }, singleLine = true)
                 if (create != "교재") {
-                    Choices(dirs, dirs.firstOrNull { it.id == folder } ?: dirs.firstOrNull() ?: return@Column,
-                        { it.name }) { folder = it.id }
+                    Caption(folder?.let { "저장 위치 · ${it.name}" } ?: "저장 위치를 선택하세요")
+                    Choices(dirs, folder, { it.name }) { chosenFolder = it.id }
                     Caption("이미지 없이 연습을 시작하고 나중에 촬영할 수 있어요.")
                 }
             } },
             confirmButton = { TextButton({
                 if (create == "교재") { vm.newDirectory(name); filter = "교재" }
-                else folder?.let { vm.addPaper(name, it, nav::open) }
+                else folder?.let { vm.addPaper(name, it.id, nav::open) }
                 create = ""
-            }, enabled = name.isNotBlank() && (create == "교재" || dirs.any { it.id == folder })) { Text("추가") } },
+            }, enabled = name.isNotBlank() && (create == "교재" || folder != null)) { Text("추가") } },
             dismissButton = { TextButton({ create = "" }) { Text("취소") } })
     }
 }

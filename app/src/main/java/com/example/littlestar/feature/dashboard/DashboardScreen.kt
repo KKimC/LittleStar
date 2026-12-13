@@ -154,7 +154,7 @@ private fun DashboardContent(
             ) {
                 StatsSection(
                     stats = stats,
-                    recentSheet = stats.recentSheet,
+                    recentSheet = uiState.recentSheet,
                     displayedMonth = uiState.displayedMonth,
                     selectedDate = selectedDate,
                     onDateSelected = { selectedDateEpoch = it.toEpochDay() },
@@ -181,7 +181,7 @@ private fun DashboardContent(
         ) {
             StatsSection(
                 stats = stats,
-                recentSheet = stats.recentSheet,
+                recentSheet = uiState.recentSheet,
                 displayedMonth = uiState.displayedMonth,
                 selectedDate = selectedDate,
                 onDateSelected = { selectedDateEpoch = it.toEpochDay() },

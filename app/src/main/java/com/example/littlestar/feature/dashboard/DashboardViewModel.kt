@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.littlestar.domain.model.DashboardStats
 import com.example.littlestar.domain.model.SheetDirectory
+import com.example.littlestar.domain.model.SheetMusic
 import com.example.littlestar.domain.model.SheetWithPractice
 import com.example.littlestar.domain.repository.SheetRepository
 import com.example.littlestar.domain.usecase.DeleteDirectoryUseCase
@@ -27,6 +28,7 @@ data class DashboardUiState(
     val selectedDirectoryId: Long? = null,
     val sheets: List<SheetWithPractice> = emptyList(),
     val latest: SheetWithPractice? = null,
+    val recentSheet: SheetMusic? = null,
     val displayedMonth: YearMonth = YearMonth.now(),
     val sortOrder: SheetSortOrder = SheetSortOrder.NAME,
 )
@@ -51,7 +53,11 @@ class DashboardViewModel(
         selection,
     ) { stats, library, sel ->
         DashboardUiState(
-            stats = stats.copy(recentSheet = stats.recentSheet?.takeIf { it.id in library.visibleIds }),
+            stats = stats,
+            recentSheet = library.sheets.asSequence()
+                .map { it.sheet }
+                .filter { it.id in stats.lastPracticeBySheet }
+                .maxByOrNull { stats.lastPracticeBySheet.getValue(it.id) },
             directories = library.directories,
             selectedDirectoryId = library.selectedId,
             latest = library.latest,

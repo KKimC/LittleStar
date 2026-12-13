@@ -3,6 +3,7 @@ package com.example.littlestar.domain.usecase
 import com.example.littlestar.core.util.naturalCompare
 import com.example.littlestar.domain.repository.SettingsRepository
 import com.example.littlestar.domain.model.SheetDirectory
+import com.example.littlestar.domain.model.suggestNewSheetFolder
 import com.example.littlestar.domain.model.legacyCzerny
 import com.example.littlestar.domain.model.Plan
 import com.example.littlestar.domain.model.SheetWithPractice
@@ -16,7 +17,6 @@ data class Library(
     val selectedId: Long? = null,
     val sheets: List<SheetWithPractice> = emptyList(),
     val latest: SheetWithPractice? = null,
-    val visibleIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -29,7 +29,11 @@ class GetSheetsUseCase(
     private val settings: SettingsRepository,
     private val plans: Flow<Map<Long, Plan>>,
 ) {
-    // 화면을 바꾸거나 다시 열어도 보관함과 스캐너가 같은 폴더를 가리킨다.
+    // 보관함의 최근 곡이나 첫 교재는 새 악보의 저장 위치를 결정하지 않는다.
+    fun newSheetFolders() = combine(directories(), settings.selectedDirectory) { dirs, selected ->
+        dirs to dirs.suggestNewSheetFolder(selected)?.id
+    }
+
     fun selectDirectory(id: Long) = settings.selectDirectory(id)
 
     fun library(): Flow<Library> = combine(
@@ -40,7 +44,7 @@ class GetSheetsUseCase(
             ?: all.latestScore()?.sheet?.directoryId ?: dirs.firstOrNull()?.id
         val visible = all.filter { it.sheet.directoryId == id }
             .sortedWith { a, b -> naturalCompare(a.sheet.title, b.sheet.title) }
-        Library(dirs, id, visible, visible.latestScore(), all.map { it.sheet.id }.toSet())
+        Library(dirs, id, visible, visible.latestScore())
     }
 
     private fun List<SheetWithPractice>.latestScore() =

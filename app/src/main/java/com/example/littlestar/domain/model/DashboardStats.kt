@@ -15,8 +15,8 @@ data class DashboardStats(
     val goalMinutes: Int,
     val weekSeconds: Long,
     val weeklyAttendance: List<DayAttendance>,
-    /** 이어서 연습하기에 표시할 최근 연습 곡 (없으면 null) */
-    val recentSheet: SheetMusic?,
+    /** 폴더를 바꿀 때 전체 기록을 다시 조회하지 않도록 곡별 마지막 연습 시각을 보관한다. */
+    val lastPracticeBySheet: Map<Long, Long>,
     /** 날짜별 연습 내역(곡 단위로 합산) — 월간 캘린더/일별 상세용 */
     val practiceByDay: Map<LocalDate, List<PracticeOnDay>> = emptyMap(),
 ) {

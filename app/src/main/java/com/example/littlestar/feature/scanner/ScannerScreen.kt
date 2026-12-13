@@ -291,7 +291,8 @@ fun ScannerScreen(
                 )
 
                 Text(
-                    text = "저장 위치",
+                    text = uiState.directories.firstOrNull { it.id == uiState.selectedDirectoryId }
+                        ?.let { "저장 위치 · ${it.name}" } ?: "저장 위치를 선택하세요",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -305,6 +306,7 @@ fun ScannerScreen(
                     items(uiState.directories, key = { it.id }) { directory ->
                         FilterChip(
                             selected = directory.id == uiState.selectedDirectoryId,
+                            enabled = !busy,
                             onClick = { viewModel.selectDirectory(directory.id) },
                             label = { Text(directory.name) },
                         )

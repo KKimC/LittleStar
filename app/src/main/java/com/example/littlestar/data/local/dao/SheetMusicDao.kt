@@ -25,8 +25,8 @@ interface SheetMusicDao {
     @Query("SELECT * FROM sheet_music WHERE directoryId = :directoryId")
     suspend fun getByDirectory(directoryId: Long): List<SheetMusicEntity>
 
-    @Query("UPDATE sheet_music SET directoryId = :directoryId WHERE id = :id")
-    suspend fun moveToDirectory(id: Long, directoryId: Long)
+    @Query("UPDATE sheet_music SET directoryId = :directoryId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun moveToDirectory(id: Long, directoryId: Long, updatedAt: Long = System.currentTimeMillis()): Int
 
     @Query("SELECT * FROM sheet_music WHERE id = :id")
     fun observeById(id: Long): Flow<SheetMusicEntity?>

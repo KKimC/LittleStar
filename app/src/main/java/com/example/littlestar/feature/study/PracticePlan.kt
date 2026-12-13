@@ -23,7 +23,7 @@ internal fun Caption(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun <T> Choices(options: List<T>, value: T, label: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> Choices(options: List<T>, value: T?, label: (T) -> String, onSelect: (T) -> Unit) {
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { option ->
             FilterChip(value == option, { onSelect(option) }, { Text(label(option)) })

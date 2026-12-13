@@ -65,8 +65,8 @@ class GetDashboardStatsUseCase(
             )
         }
 
-        val recentSheet = completed.maxByOrNull { it.startedAt }
-            ?.let { latest -> sheets.firstOrNull { it.id == latest.sheetMusicId } }
+        val lastPracticeBySheet = completed.groupingBy { it.sheetMusicId }
+            .fold(Long.MIN_VALUE) { latest, session -> maxOf(latest, session.startedAt) }
 
         val practiceByDay = completed
             .groupBy { dateOf(it.startedAt) }
@@ -87,7 +87,7 @@ class GetDashboardStatsUseCase(
             goalMinutes = goalMinutes,
             weekSeconds = weekSeconds,
             weeklyAttendance = attendance,
-            recentSheet = recentSheet,
+            lastPracticeBySheet = lastPracticeBySheet,
             practiceByDay = practiceByDay,
         )
     }

@@ -2,6 +2,8 @@ package com.example.littlestar.data.local
 
 import com.example.littlestar.data.local.entity.SheetDirectoryEntity
 import com.example.littlestar.data.local.entity.SheetMusicEntity
+import com.example.littlestar.domain.model.CZERNY_FOLDER
+import com.example.littlestar.domain.model.PRINT_FOLDER
 
 /**
  * 데이터베이스가 비어 있을 때 기본 디렉토리/악보를 채운다.
@@ -20,8 +22,8 @@ object SeedData {
     suspend fun seed(db: PianoFlowDatabase) {
         val directoryDao = db.sheetDirectoryDao()
         if (directoryDao.count() == 0) {
-            directoryDao.insert(SheetDirectoryEntity(id = CERNY_DIR_ID, name = "간추린 체르니 100", sortOrder = 1))
-            directoryDao.insert(SheetDirectoryEntity(id = PRINT_DIR_ID, name = "프린트 악보", sortOrder = 2))
+            directoryDao.insert(SheetDirectoryEntity(id = CERNY_DIR_ID, name = CZERNY_FOLDER, sortOrder = 1))
+            directoryDao.insert(SheetDirectoryEntity(id = PRINT_DIR_ID, name = PRINT_FOLDER, sortOrder = 2))
             directoryDao.insert(SheetDirectoryEntity(id = HANON_DIR_ID, name = "하농", sortOrder = 3))
 
             directoryDao.insert(SheetDirectoryEntity(name = "연주곡", sortOrder = 4))

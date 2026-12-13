@@ -57,12 +57,11 @@ class ScannerViewModel internal constructor(
             _uiState.update { it.copy(original = page, error = if (page == null) "페이지를 다시 선택해 주세요." else null) }
         }
         viewModelScope.launch {
-            getSheets.library().collect { library ->
-                val dirs = library.directories
+            getSheets.newSheetFolders().collect { (dirs, suggested) ->
                 _uiState.update { state ->
                     val selected = state.selectedDirectoryId
                         ?.takeIf { id -> dirs.any { it.id == id } }
-                        ?: library.selectedId
+                        ?: suggested
                     state.copy(directories = dirs, selectedDirectoryId = selected)
                 }
             }
