@@ -28,6 +28,10 @@ class StudyNavigation(private val nav: NavHostController, val phone: Boolean) {
         if (tab == Tab.HOME) nav.popBackStack(root, false)
         else nav.navigate("study/${tab.name}") { popUpTo(root); launchSingleTop = true }
     }
+    fun writeLesson() {
+        go(Tab.LESSON)
+        nav.currentBackStackEntry?.savedStateHandle?.set(OPEN_LESSON, true)
+    }
     fun open(id: Long) = nav.navigate(if (phone) Routes.phoneSong(id) else Routes.sheetDetail(id))
     fun practice(id: Long) = nav.navigate(if (phone) Routes.phoneSong(id, true) else Routes.practiceViewer(id, true))
     fun scan() = nav.navigate(Routes.SCANNER)
@@ -69,6 +73,7 @@ fun StudyBar(active: Tab = Tab.HOME) {
     }
 }
 
+private const val OPEN_LESSON = "openLessonEditor"
 private const val NEW_LESSON_SHEET = "newLessonSheet"
 
 fun NavGraphBuilder.studyGraph() {
@@ -94,6 +99,7 @@ fun NavGraphBuilder.studyGraph() {
         val draft = savedDraft.takeIf { tab == Tab.LESSON }
         if (tab == Tab.LESSON) {
             LaunchedEffect(entry) {
+                if (entry.savedStateHandle.remove<Boolean>(OPEN_LESSON) == true) vm.startLesson()
                 entry.savedStateHandle.remove<android.net.Uri>("sharedLesson")?.let(vm::readLesson)
             }
         }

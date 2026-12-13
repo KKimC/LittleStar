@@ -13,6 +13,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.littlestar.domain.model.AppMode
+import com.example.littlestar.domain.model.AppTheme
+import com.example.littlestar.domain.model.Stage
+import com.example.littlestar.feature.study.LessonDraftStore
 import com.example.littlestar.domain.model.PracticeSession
 import com.example.littlestar.domain.model.PracticeSessionStatus
 import kotlinx.coroutines.flow.first
@@ -254,6 +257,80 @@ class SheetGesturesTest {
                 val detail = requireNotNull(app.getSheetDetailUseCase(id).first())
                 check(detail.pages.size == 1 && detail.practiceSessions.single().id == session)
                 check(app.sheetRepository.observeAllSheets().first().single { it.title == title }.id == id)
+            }
+        }
+    }
+
+    @Test fun homeShortcutsAndTheme() {
+        val app = (ui.activity.application as PianoFlowApplication).container
+        val settings = app.settingsRepository
+        val initialTheme = settings.theme.value
+        val drafts = LessonDraftStore(app.practicePrefs)
+        val landscape = ui.activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val home = if (landscape) AppMode.TABLET else AppMode.PHONE
+        fun tap(label: String) {
+            val item = find(hasText(label) and hasClickAction())
+            if (!item.isDisplayed()) item.performScrollTo()
+            item.performClick()
+        }
+        fun back() = find(hasContentDescription("뒤로가기")).performClick()
+        withScore(home, listOf(score(1), score(2)), "Sonatina in G Major", existingFolder = "프린트 악보") { title ->
+            check(drafts.read() == null)
+            val id = runBlocking {
+                check(app.study.state.first().current.isEmpty())
+                app.sheetRepository.observeAllSheets().first().single { it.title == title }.id
+            }
+            try {
+                settings.setTheme(AppTheme.LIGHT)
+                runBlocking { app.study.change(id) { it.copy(stage = Stage.WORK, assignment = "왼손 반주를 작게") } }
+                find(hasText("왼손 반주를 작게", substring = true)).assertExists()
+                find(hasText("오늘의 연습 시작")).assertIsDisplayed()
+                capture("home-light")
+                find(hasContentDescription("설정")).performClick()
+                tap("다크")
+                ui.waitUntil(5000) { settings.theme.value == AppTheme.DARK }
+                back()
+                find(hasText("오늘의 연습 시작")).assertIsDisplayed()
+                capture("home-dark")
+                if (landscape) {
+                    tap("오늘의 연습 시작")
+                    page(1)
+                    ui.onRoot().performTouchInput { click(center) }
+                    find(hasText("종료") and hasClickAction()).assertIsDisplayed().performClick()
+                } else {
+                    tap("악보 추가")
+                    find(hasText("저장 위치 · 프린트 악보")).assertExists()
+                    back()
+                    tap("레슨 작성")
+                    ui.waitUntil(5000) { drafts.read()?.lines?.singleOrNull()?.sheetId == id }
+                    find(hasText("다음 숙제") and hasSetTextAction()).performScrollTo()
+                    capture("home-lesson")
+                    tap("예습")
+                    ui.waitUntil(5000) { drafts.read()?.lines?.singleOrNull()?.stage == Stage.PREVIEW }
+                    tap("레슨 종료 · 숙제 확인")
+                    find(hasText("숙제  왼손 반주를 작게") and hasAnyAncestor(isDialog())).assertExists()
+                    tap("악보 2쪽 · 확인 및 교체")
+                    find(hasText("저장 폴더 · 프린트 악보")).assertExists()
+                    back()
+                    tap("더보기")
+                    tap("보류")
+                    ui.waitUntil(5000) { drafts.read()?.lines?.singleOrNull()?.stage == Stage.HOLD }
+                    tap("취소")
+                    tap("작성 취소")
+                    find(hasText("레슨 시작")).assertExists()
+                    back()
+                    // 임시 저장한 레슨은 홈의 바로가기에서도 새 초안으로 바뀌지 않아야 한다.
+                    val day = java.time.LocalDate.now()
+                    drafts.write(com.example.littlestar.feature.study.LessonDraft(
+                        System.currentTimeMillis(), day, null, note = "이어서 쓰기"))
+                    tap("레슨 작성")
+                    find(hasText("이어서 쓰기") and hasSetTextAction()).assertExists()
+                    tap("취소")
+                    tap("작성 취소")
+                }
+            } finally {
+                drafts.write(null)
+                settings.setTheme(initialTheme)
             }
         }
     }

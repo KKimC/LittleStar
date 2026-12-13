@@ -16,6 +16,32 @@ import com.example.littlestar.core.util.*
 import com.example.littlestar.domain.model.*
 import java.time.LocalDate
 
+private val quickStages = listOf(Stage.PASS, Stage.AGAIN, Stage.PREVIEW)
+private val otherStages = listOf(Stage.WORK, Stage.CHECK, Stage.HOLD, Stage.REVIEW, Stage.KEEP)
+
+@Composable
+private fun LessonStage(stage: Stage, select: (Stage) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        quickStages.forEach { choice ->
+            FilterChip(stage == choice, { select(choice) }, { Text(choice.label) })
+        }
+        Box {
+            val other = stage in otherStages
+            FilterChip(other, { expanded = true }, { Text(if (other) stage.label else "더보기") },
+                trailingIcon = { Text("▾") })
+            DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                otherStages.forEach { choice ->
+                    DropdownMenuItem(text = { Text(choice.label) }, onClick = {
+                        expanded = false
+                        select(choice)
+                    })
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun DayButton(label: String, day: LocalDate, select: (LocalDate) -> Unit) {
     val context = LocalContext.current
@@ -108,8 +134,8 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Caption("지난 레슨 이후  ${recent.days()}일 · ${formatPracticeTime(recent.seconds())}")
-                Caption("이 기기에 임시 저장 중 · 이번 레슨에서 제외한 곡은 기존 진도를 유지해요.")
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Caption("이 기기에 임시 저장 중 · 제외한 곡의 진도는 유지돼요.")
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DayButton("레슨일", draft.day) { day -> vm.revise { it.copy(day = day, next = day.plusWeeks(1)) } }
                     DayButton("다음 레슨", draft.next ?: draft.day.plusWeeks(1)) { day -> vm.revise { it.copy(next = day) } }
                     TextButton({ vm.revise { it.copy(next = null) } }) { Text("미정") }
@@ -133,8 +159,7 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
                     }
                     Caption("연습 ${rows.days()}일 · ${formatPracticeTime(rows.seconds())}")
                     Questions(state, line.sheetId, vm)
-                    Choices(listOf(Stage.PASS, Stage.AGAIN, Stage.HOLD, Stage.CHECK, Stage.PREVIEW,
-                        Stage.WORK, Stage.REVIEW, Stage.KEEP), line.stage, { it.label }) { update(line.copy(stage = it)) }
+                    LessonStage(line.stage) { update(line.copy(stage = it)) }
                     OutlinedTextField(line.feedback, { update(line.copy(feedback = it)) },
                         Modifier.fillMaxWidth(), label = { Text("선생님 피드백") })
                     OutlinedTextField(line.assignment, { update(line.copy(assignment = it)) },
@@ -183,9 +208,17 @@ fun LessonScreen(state: StudyState, vm: StudyViewModel, draft: LessonDraft?) {
     }
     if (confirm) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("다음 연습 목록") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            draft.lines.filter { it.stage.active }.forEach { line ->
-                Text("${line.title} · ${line.stage.label}")
-                if (line in missing) TextButton({ confirm = false; nav.append(line.sheetId) }) { Text("악보 없음 · 지금 촬영") }
+            draft.lines.filter { it.stage.active }.forEachIndexed { index, line ->
+                if (index > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Text("${line.title} · ${line.stage.label}", style = MaterialTheme.typography.titleSmall)
+                if (line.assignment.isNotBlank()) Text("숙제  ${line.assignment}", style = MaterialTheme.typography.bodyMedium)
+                if (line.feedback.isNotBlank()) Caption("피드백  ${line.feedback}")
+                val pages = state.byId[line.sheetId]?.pages ?: 0
+                if (line in missing) {
+                    TextButton({ confirm = false; nav.append(line.sheetId) }) { Text("악보 없음 · 지금 촬영") }
+                } else if (pages > 0) {
+                    TextButton({ confirm = false; nav.open(line.sheetId) }) { Text("악보 ${pages}쪽 · 확인 및 교체") }
+                }
             }
             if (missing.isNotEmpty()) Caption("종이 악보로만 연습하는 곡은 사진 없이 저장해도 됩니다.")
             if (draft.lines.none { it.stage.active }) Caption("이번 레슨에서 이어서 연습할 곡이 없습니다.")

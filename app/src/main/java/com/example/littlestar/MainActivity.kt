@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,9 +54,9 @@ class MainActivity : ComponentActivity() {
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
         setContent {
-            PianoFlowTheme {
-                // Application에서 생성한 컨테이너를 재사용한다.
-                val appContainer: AppContainer = (application as PianoFlowApplication).container
+            val appContainer: AppContainer = (application as PianoFlowApplication).container
+            val theme by appContainer.settingsRepository.theme.collectAsState()
+            PianoFlowTheme(theme) {
                 CompositionLocalProvider(LocalAppContainer provides appContainer) {
                     AppRoot(sharedScore(), sharedLesson = intent.type != "application/pdf")
                 }

@@ -125,7 +125,7 @@ fun SheetDetailScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            PianoTopBar(title = detail?.sheet?.title ?: "악보 상세", onBack = onBack)
+            PianoTopBar(title = "악보 상세", onBack = onBack)
         },
     ) { innerPadding ->
         if (detail == null) {

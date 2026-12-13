@@ -126,9 +126,15 @@ class StudyViewModel(private val app: AppContainer) : ViewModel() {
     }
 
     fun startLesson() {
-        val day = LocalDate.now()
-        edit(LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
-            lines = state.value.current.filter { it.plan.active }.map { it.line(it.plan.stage) }))
+        // 홈에서 바로 열 때는 새 화면의 첫 빈 상태 대신 실제 연습 목록을 기다린다.
+        if (editor.value != null) return
+        viewModelScope.launch {
+            val songs = study.state.first().current
+            if (editor.value != null) return@launch
+            val day = LocalDate.now()
+            edit(LessonDraft(System.currentTimeMillis(), day, day.plusWeeks(1),
+                lines = songs.filter { it.plan.active }.map { it.line(it.plan.stage) }))
+        }
     }
 
     private fun StudySong.line(stage: Stage) = LessonItem(id, title, stage, "", plan.assignment)

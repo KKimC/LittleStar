@@ -137,11 +137,14 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             PianoCard {
-                SectionTitle("기본 설정")
+                val theme by viewModel.theme.collectAsState()
+                SectionTitle("화면 테마")
                 Spacer(Modifier.height(Dimens.SmallSpacing))
-                SettingRow(label = "다크 모드", enabled = false)
-                SettingRow(label = "연습 알림", enabled = false)
-                SettingRow(label = "연습 종료 시 알림", enabled = false)
+                com.example.littlestar.feature.study.Choices(
+                    com.example.littlestar.domain.model.AppTheme.entries, theme, { it.label }, viewModel::setTheme
+                )
+                Text("이 기기에서만 적용돼요. 악보 원본 색상은 유지됩니다.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
 
             CoachCard()
@@ -247,25 +250,6 @@ fun SettingsScreen(onBack: () -> Unit) {
                 TextButton(onClick = { showRestoreConfirm = false }) { Text("취소") }
             },
         )
-    }
-}
-
-/** 준비 중인 설정 항목 */
-@Composable
-private fun SettingRow(label: String, enabled: Boolean) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = Dimens.SmallSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Switch(checked = false, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -32,6 +32,8 @@ fun PianoTopBar(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },

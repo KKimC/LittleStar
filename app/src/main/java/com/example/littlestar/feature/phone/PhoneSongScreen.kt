@@ -160,7 +160,7 @@ fun PhoneSongScreen(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            PianoTopBar(title = detail?.sheet?.title ?: "곡", onBack = ::handleBack)
+            PianoTopBar(title = "곡 상세", onBack = ::handleBack)
         },
     ) { innerPadding ->
         if (detail == null) {

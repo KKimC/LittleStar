@@ -9,14 +9,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +27,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,7 +34,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.littlestar.core.design.components.PianoCard
-import com.example.littlestar.core.design.components.PianoTopBar
+import com.example.littlestar.core.design.components.HomeBar
+import com.example.littlestar.feature.study.LocalStudyNav
 import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.core.util.formatPracticeTime
@@ -73,33 +76,33 @@ fun PhoneHomeScreen(
 
     val effectiveDirectoryId = library.selectedId
     val scrollState = rememberScrollState()
-    // 탭(디렉토리)을 바꾸면 목록 맨 위(1번)부터 보이도록 스크롤을 초기화한다.
-    LaunchedEffect(effectiveDirectoryId) {
-        scrollState.scrollTo(0)
-    }
 
     Scaffold(
         bottomBar = { com.example.littlestar.feature.study.StudyBar() },
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { PianoTopBar(title = "LittleStar", onSettings = onOpenSettings) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onAddSheet,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = { Icon(Icons.Filled.DocumentScanner, contentDescription = null) },
-                text = { Text("악보 추가") },
-            )
-        },
+        topBar = { HomeBar(onOpenSettings) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(scrollState)
-                .padding(Dimens.ScreenPadding),
-            verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
+                .padding(horizontal = Dimens.CompactPadding),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            val nav = LocalStudyNav.current
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(nav::writeLesson, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.AutoMirrored.Filled.MenuBook, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("레슨 작성")
+                }
+                FilledTonalButton(onAddSheet, Modifier.weight(1f).heightIn(min = 52.dp), shape = MaterialTheme.shapes.medium) {
+                    Icon(Icons.Default.DocumentScanner, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("악보 추가")
+                }
+            }
             com.example.littlestar.feature.study.TodayPlan()
             TodaySummaryCard(stats = stats, onOpenHistory = onOpenHistory)
 
@@ -109,10 +112,8 @@ fun PhoneHomeScreen(
                 onBpmChange = metronomeViewModel::setBpm,
             )
 
-            library.latest?.let { latest ->
-                com.example.littlestar.feature.library.RecentSheet(latest, onOpenSong)
-            }
             SheetSection(
+                latest = library.latest,
                 directories = library.directories,
                 selectedDirectoryId = effectiveDirectoryId,
                 sheets = library.sheets,
@@ -120,7 +121,7 @@ fun PhoneHomeScreen(
                 onOpenSong = onOpenSong,
             )
 
-            Spacer(Modifier.height(72.dp))
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
@@ -148,6 +149,7 @@ private fun TodaySummaryCard(
 
 @Composable
 private fun SheetSection(
+    latest: SheetWithPractice?,
     directories: List<SheetDirectory>,
     selectedDirectoryId: Long?,
     sheets: List<SheetWithPractice>,
@@ -171,9 +173,10 @@ private fun SheetSection(
 
         Spacer(Modifier.height(Dimens.SmallSpacing))
 
+        latest?.let { com.example.littlestar.feature.library.RecentSheet(it, onOpenSong) }
         if (sheets.isEmpty()) {
             Text(
-                text = "이 디렉토리에 등록된 악보가 없습니다. 오른쪽 아래에서 악보를 추가해 보세요.",
+                text = "이 폴더에는 아직 악보가 없어요. 상단의 악보 추가를 눌러 보세요.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

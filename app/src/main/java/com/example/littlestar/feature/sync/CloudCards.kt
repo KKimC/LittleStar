@@ -82,9 +82,6 @@ fun HomeCloud(study: StudyState) {
             TextButton({ vm.dismiss(row) }) { Text("확인") }
         }
     }
-    if (cloud.notices.isNotEmpty()) study.current.firstOrNull { !study.done(it) }?.let { song ->
-        FilledTonalButton({ nav.practice(song.id) }) { Text("오늘의 연습 시작") }
-    }
 }
 
 @Composable

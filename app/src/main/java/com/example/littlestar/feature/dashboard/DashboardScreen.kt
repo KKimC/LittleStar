@@ -17,19 +17,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,7 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.littlestar.core.design.components.PianoCard
-import com.example.littlestar.core.design.components.PianoTopBar
+import com.example.littlestar.core.design.components.HomeBar
 import com.example.littlestar.core.design.components.SectionTitle
 import com.example.littlestar.core.design.components.StatCard
 import com.example.littlestar.core.design.theme.Dimens
@@ -67,7 +62,6 @@ import com.example.littlestar.domain.model.DayAttendance
 import com.example.littlestar.domain.model.PracticeOnDay
 import com.example.littlestar.domain.model.SheetDirectory
 import com.example.littlestar.domain.model.SheetMusic
-import com.example.littlestar.feature.library.SheetList
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -90,18 +84,7 @@ fun DashboardScreen(
     Scaffold(
         bottomBar = { com.example.littlestar.feature.study.StudyBar() },
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            PianoTopBar(title = "LittleStar", onSettings = onOpenSettings)
-        },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onOpenScanner,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                icon = { Icon(Icons.Filled.DocumentScanner, contentDescription = null) },
-                text = { Text("악보 스캔") },
-            )
-        },
+        topBar = { HomeBar(onOpenSettings, onOpenScanner) },
     ) { innerPadding ->
         DashboardContent(
             uiState = uiState,
@@ -143,12 +126,12 @@ private fun DashboardContent(
         Row(
             modifier = modifier
                 .fillMaxSize()
-                .padding(Dimens.ScreenPadding),
+                .padding(horizontal = Dimens.ScreenPadding).padding(bottom = Dimens.CompactPadding),
             horizontalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
         ) {
             Column(
                 modifier = Modifier
-                    .weight(1f)
+                    .weight(.42f)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
             ) {
@@ -163,11 +146,7 @@ private fun DashboardContent(
                     onNextMonth = onNextMonth,
                 )
             }
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            ) {
+            Column(Modifier.weight(.58f)) {
                 LibrarySection(uiState, onSelectDirectory, onAddDirectory, onRenameDirectory, onDeleteDirectory, onSetSortOrder, onOpenSheet)
             }
         }
@@ -176,7 +155,7 @@ private fun DashboardContent(
             modifier = modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(Dimens.ScreenPadding),
+                .padding(horizontal = Dimens.CompactPadding).padding(bottom = Dimens.CompactPadding),
             verticalArrangement = Arrangement.spacedBy(Dimens.SectionSpacing),
         ) {
             StatsSection(
@@ -206,6 +185,7 @@ private fun StatsSection(
     onNextMonth: () -> Unit,
 ) {
     com.example.littlestar.feature.study.TodayPlan()
+    recentSheet?.let { ContinueCard(it, onOpenSheet) }
     StatCard(
         label = "이번 주 누적 연습 시간",
         value = formatPracticeTime(stats.weekSeconds),
@@ -220,7 +200,6 @@ private fun StatsSection(
         onPrevious = onPreviousMonth,
         onNext = onNextMonth,
     )
-    recentSheet?.let { ContinueCard(it, onOpenSheet) }
 }
 
 
@@ -512,80 +491,27 @@ private fun LibrarySection(
     var renameTarget by remember { mutableStateOf<SheetDirectory?>(null) }
     var deleteTarget by remember { mutableStateOf<SheetDirectory?>(null) }
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        SectionTitle("악보 보관함", modifier = Modifier.weight(1f))
-        TextButton(onClick = { onSetSortOrder(SheetSortOrder.NAME) }) {
-            Text(
-                text = "이름순",
-                color = if (uiState.sortOrder == SheetSortOrder.NAME) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-        TextButton(onClick = { onSetSortOrder(SheetSortOrder.LATEST) }) {
-            Text(
-                text = "최신순",
-                color = if (uiState.sortOrder == SheetSortOrder.LATEST) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-    }
-    Spacer(Modifier.height(Dimens.SmallSpacing))
-
-    LazyRow(
-        horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing),
-    ) {
-        items(uiState.directories, key = { it.id }) { directory ->
-            FilterChip(
-                selected = directory.id == uiState.selectedDirectoryId,
-                onClick = {
-                    if (directory.id == uiState.selectedDirectoryId) manageTarget = directory
-                    else onSelectDirectory(directory.id)
-                },
-                label = { Text(directory.name) },
-                trailingIcon = if (directory.id == uiState.selectedDirectoryId) {
-                    { Text("⋯") }
-                } else null,
-            )
-        }
-        item {
-            FilterChip(
-                selected = false,
-                onClick = { showAddDialog = true },
-                label = { Text("+ 디렉토리") },
-            )
-        }
-    }
-
-    Spacer(Modifier.height(Dimens.SmallSpacing))
-
-    uiState.latest?.let { latest ->
-        com.example.littlestar.feature.library.RecentSheet(latest, onOpenSheet)
-    }
-    if (uiState.sheets.isEmpty()) {
-        Text("등록된 악보가 없습니다. 악보 스캔으로 추가해 보세요.")
-    }
-    SheetList(sheets = uiState.sheets, onSheetClick = onOpenSheet)
-    Spacer(Modifier.height(80.dp))
+    HomeLibrary(
+        uiState = uiState,
+        onDirectory = { directory ->
+            if (directory.id == uiState.selectedDirectoryId) manageTarget = directory
+            else onSelectDirectory(directory.id)
+        },
+        add = { showAddDialog = true },
+        sort = onSetSortOrder,
+        open = onOpenSheet,
+    )
 
     if (showAddDialog) {
         var name by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddDialog = false },
-            title = { Text("새 디렉토리") },
+            title = { Text("새 폴더") },
             text = {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("디렉토리 이름") },
+                    label = { Text("폴더 이름") },
                     singleLine = true,
                 )
             },
@@ -635,7 +561,7 @@ private fun LibrarySection(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("디렉토리 이름") },
+                    label = { Text("폴더 이름") },
                     singleLine = true,
                 )
             },
@@ -656,7 +582,7 @@ private fun LibrarySection(
     deleteTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("디렉토리 삭제") },
+            title = { Text("폴더 삭제") },
             text = { Text("악보가 있는 폴더는 비워야 삭제할 수 있습니다. 보관한 곡과 휴지통도 확인하세요.") },
             confirmButton = {
                 TextButton(onClick = {

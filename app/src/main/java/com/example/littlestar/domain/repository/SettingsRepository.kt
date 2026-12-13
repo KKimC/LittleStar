@@ -1,12 +1,17 @@
 package com.example.littlestar.domain.repository
 
 import com.example.littlestar.domain.model.AppMode
+import com.example.littlestar.domain.model.AppTheme
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 
 /**
  * 앱 설정(일일 연습 목표, 사용 모드 등) 제공 계약.
  */
 interface SettingsRepository {
+    val theme: StateFlow<AppTheme>
+    fun setTheme(value: AppTheme)
+
     fun viewerMode(): String
     fun setViewerMode(value: String)
     fun lastPage(id: Long): Int

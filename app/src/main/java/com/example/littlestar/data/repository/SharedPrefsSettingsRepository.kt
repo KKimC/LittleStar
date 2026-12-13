@@ -20,6 +20,16 @@ class SharedPrefsSettingsRepository(
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private val appearance = MutableStateFlow(
+        AppTheme.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: AppTheme.SYSTEM
+    )
+    override val theme = appearance.asStateFlow()
+
+    override fun setTheme(value: AppTheme) {
+        appearance.value = value
+        prefs.edit { putString("theme", value.name) }
+    }
+
     private val directory = MutableStateFlow(prefs.getLong("library_directory", 0L).takeIf { it > 0 })
     override val selectedDirectory = directory.asStateFlow()
 

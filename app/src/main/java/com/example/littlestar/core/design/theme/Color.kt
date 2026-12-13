@@ -2,20 +2,20 @@ package com.example.littlestar.core.design.theme
 
 import androidx.compose.ui.graphics.Color
 
-// 디자인 토큰: PianoFlow의 밝은 아이보리 + 차분한 세이지 그린 팔레트
-val Ivory = Color(0xFFF7F6F0)          // Background
-val Surface = Color(0xFFFFFFFF)        // Surface (카드)
-val SageGreen = Color(0xFF718A78)      // Primary
-val SageGreenContainer = Color(0xFFE3EBE2) // PrimaryContainer
-val TextPrimary = Color(0xFF303B32)    // TextPrimary
-val TextSecondary = Color(0xFF858B82)  // TextSecondary
+// 악보의 흰 바탕과 구분되는 종이색 배경. 본문과 주요 버튼은 짙은 녹색을 사용한다.
+val Ivory = Color(0xFFF7F6EF)
+val Surface = Color.White
+val SageGreen = Color(0xFF235F50)
+val SageGreenContainer = Color(0xFFD8EBE1)
+val TextPrimary = Color(0xFF192F29)
+val TextSecondary = Color(0xFF54645D)
+val SageGreenMuted = Color(0xFF426458)
+val OutlineSoft = Color(0xFF7B8981)
+val SurfaceVariantSoft = Color(0xFFEDF1EB)
+val IvoryDark = Color(0xFF111D1A)
+val SageGreenDark = Color(0xFF9EDCC5)
 
-// 보조 색상 (미묘한 톤)
-val SageGreenMuted = Color(0xFF5C6B5F)
-val SageGreenDim = Color(0xFFA9B7A8)
-val OutlineSoft = Color(0xFFC4C9BF)
-val SurfaceVariantSoft = Color(0xFFE9EBE4)
-
-// 어두운 테마용 (현재는 사용하지 않지만 향후 확장을 위해 보관)
-val IvoryDark = Color(0xFF1B1E1A)
-val SageGreenDark = Color(0xFF9CB6A3)
+// 연습 요약 영역은 두 테마에서 같은 잉크색과 상아색을 쓴다.
+val PianoInk = Color(0xFF154A40)
+val PianoGold = Color(0xFFFFD687)
+val PianoMist = Color(0xFFC9E7DA)

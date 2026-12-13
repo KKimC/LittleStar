@@ -24,6 +24,9 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
+    val theme = settingsRepository.theme
+    fun setTheme(value: com.example.littlestar.domain.model.AppTheme) = settingsRepository.setTheme(value)
+
     val uiState: StateFlow<SettingsUiState> = combine(
         settingsRepository.dailyGoalMinutes,
         settingsRepository.appMode,
