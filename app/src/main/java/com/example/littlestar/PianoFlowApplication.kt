@@ -1,6 +1,7 @@
 package com.example.littlestar
 
 import android.app.Application
+import kotlinx.coroutines.launch
 import com.example.littlestar.di.AppContainer
 
 /**
@@ -27,6 +28,10 @@ class PianoFlowApplication : Application() {
         container.diagnosticStore.installCrashHandler()
         container.diagnostics.event(com.example.littlestar.core.util.AppDiagnostics.Event.LAUNCH)
         if (uid != null && container.syncPreferences.autoSyncEnabled) container.syncSoonIfEnabled()
+        container.appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            // 일시적인 작업 관리자 오류로 정리하지 못하면 다음 실행에서 재시도한다.
+            runCatching { com.example.littlestar.data.storage.RetiredIntegrationCleanup.run(this@PianoFlowApplication) }
+        }
         container.scheduleBackup()
         container.recoverRunningSessions()
         container.scheduleSyncIfEnabled()

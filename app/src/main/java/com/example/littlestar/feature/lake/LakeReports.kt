@@ -85,7 +85,7 @@ internal fun Reports(vm: LakeViewModel, a: LakeArchive, previous: Boolean, open:
         Action(if (show) "연속 기록 접기" else "연속 기록 보기") { show = !show }
         if (show) Detail("최근 ${a.streaks.first}일  ·  가장 긴 연속 기록 ${a.streaks.second}일")
     }
-    if (report.rows.isNotEmpty()) Button({ export = true }) { Text("Dots용 요약 미리보기") }
+    if (report.rows.isNotEmpty()) Button({ export = true }) { Text("연습 요약 미리보기") }
     if (export) Export(report) { export = false }
     if (goals) Goals(vm, a) { goals = false }
 }
@@ -99,7 +99,7 @@ private fun Export(report: LakeReport, close: () -> Unit) {
     val text = remember(report, selection) { report.preview(selection) }
     AlertDialog(close, title = { Text("복사할 내용 확인") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Detail("선택한 항목은 클립보드에 복사돼요. Dots에 직접 붙여넣을 수 있어요.")
+            Detail("선택한 항목만 클립보드에 복사해요.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selection.names, { selection = selection.copy(names = !selection.names) }, { Text("곡명") })
                 FilterChip(selection.parts, { selection = selection.copy(parts = !selection.parts) }, { Text("손과 구간") })

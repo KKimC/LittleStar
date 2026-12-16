@@ -51,10 +51,8 @@ fun HomeCloud(study: StudyState) {
     val cloud by vm.state.collectAsState()
     val nav = LocalStudyNav.current
     if (!cloud.signed) return
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 6.dp)) {
-        CloudBadge(cloud, tap = nav::settings)
-        Spacer(Modifier.weight(1f))
-        cloud.last?.let { Caption("최근 ${formatTime(it)}") }
+    if (cloud.busy || !cloud.online || cloud.conflicts.isNotEmpty() || cloud.queue.isNotEmpty() || cloud.last == null) {
+        CloudBadge(cloud, tap = nav::syncSettings)
     }
     val recent = cloud.positions.firstOrNull { study.byId[it.song]?.plan?.visible == true }
     if (recent != null) {
@@ -93,7 +91,7 @@ fun SongCloud(id: Long) {
     var open by remember(id) { mutableStateOf(false) }
     if (!cloud.signed && rows.isEmpty()) return
     Row(verticalAlignment = Alignment.CenterVertically) {
-        CloudBadge(cloud, id, nav::settings)
+        CloudBadge(cloud, id, nav::syncSettings)
         if (rows.isNotEmpty()) TextButton({ open = !open }) { Text("이전 악보 ${rows.size}개") }
     }
     if (open) {

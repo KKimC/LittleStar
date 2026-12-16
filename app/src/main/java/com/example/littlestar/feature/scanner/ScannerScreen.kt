@@ -210,7 +210,7 @@ fun ScannerScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = "촬영한 사진이나 Dots가 정리한 PDF를 악보로 등록하세요.",
+                        text = "사진을 찍거나 PDF를 가져와 악보를 등록하세요.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

@@ -9,7 +9,6 @@ import com.example.littlestar.data.repository.SharedPrefsSettingsRepository
 import com.example.littlestar.data.repository.StudyRepository
 import com.example.littlestar.data.audio.MetronomePlayer
 import com.example.littlestar.data.storage.BackupManager
-import com.example.littlestar.data.storage.CoachFile
 import com.example.littlestar.data.storage.HanonImporter
 import com.example.littlestar.data.storage.InkStorage
 import com.example.littlestar.data.storage.RecordingFileStorage
@@ -80,18 +79,11 @@ class AppContainer(
     val syncPreferences = SyncPreferences(userData)
     val syncAuth = SyncAuth(appContext, firebase)
     internal val scoreInbox = com.example.littlestar.data.storage.ScoreInbox(
-        database, sheetFileStorage, scorePdf, ::syncSoonIfEnabled)
-    val coach = CoachFile(userData, study.state, scope, syncAuth::uid)
+        database, sheetFileStorage, ::syncSoonIfEnabled)
     private val firebaseSyncStore = FirebaseSyncStore(appContext, firebase)
     val syncEngine = SyncEngine(database, sheetFileStorage, recordingFileStorage, firebaseSyncStore,
         DeviceProfile(syncPreferences.deviceId, android.os.Build.MODEL, settingsRepository::setLastPage), diagnostics)
     val cloud = syncEngine.cloud
-    private val lessonOwner = syncAuth.uid()
-    internal val lessonInbox = com.example.littlestar.data.storage.LessonInbox(
-        userData, database, study, sheetFileStorage, scorePdf, cloud,
-        { lessonOwner == syncAuth.uid() && !practicePrefs.contains("lesson_draft") }, ::syncSoonIfEnabled,
-    )
-    internal val dots = com.example.littlestar.data.sync.DotsImport(userData, syncAuth, scoreInbox, lessonInbox, diagnostics)
     val live = LiveSync(appContext, scope, firebaseSyncStore, syncPreferences, ::syncSoonIfEnabled)
 
     private suspend fun recordChange(id: Long, label: String) {

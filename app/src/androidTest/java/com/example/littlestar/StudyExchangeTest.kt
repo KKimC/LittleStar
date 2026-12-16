@@ -9,6 +9,7 @@ import androidx.ink.brush.StockBrushes
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.Stroke
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.littlestar.data.local.PianoFlowDatabase
@@ -106,7 +107,7 @@ class StudyExchangeTest {
                 val ink = files.toFile("sheets/sheet-$id/page-002-ink.dat")
                 val replace = ReplaceSheetPagesUseCase(sheets, files, cloud.history)
                 if (step == 1) {
-                    if (bridge) replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
+                    replace(id, listOf(image(Color.BLACK), image(Color.RED), image(Color.BLUE)))
                     if (!bridge) {
                         val previous = requireNotNull(db.sheetMusicDao().getByNumber(2)).id
                         check(study.editRoutine(null, previous, 10))
@@ -128,13 +129,13 @@ class StudyExchangeTest {
                     if (bridge) {
                         study.saveLesson(1000L, 21000L, "연결", listOf(LessonItem(id, song.title, Stage.CHECK, "legato", "3~8마디")))
                     } else {
-                        val inbox = LessonInbox(ctx, db, study, files, ScorePdf(app), cloud, { true }) {}
-                        val data = lessonZip("""{"version":1,"id":"${java.util.UUID.randomUUID()}",
-                            "date":"2025-01-03","next":"2025-01-12","note":"연결",
-                            "songs":[{"czerny":3,"stage":"검사 준비","feedback":"legato","homework":"3~8마디","pdf":"three.pdf"}],
-                            "week":["하농","왼손","오른손","양손","느리게","연결","점검"]}""",
-                            "three.pdf" to lessonScore(Color.BLACK, Color.RED, Color.BLUE))
-                        inbox.apply(inbox.preview({ data.inputStream() }))
+                        // 이전 버전에서 저장한 7일 계획도 계속 동기화하고 복원할 수 있어야 한다.
+                        db.withTransaction {
+                            study.persistLesson(java.util.UUID.randomUUID().toString(), 1735862400000L,
+                                java.time.LocalDate.parse("2025-01-12").toEpochDay(), "연결",
+                                listOf(LessonItem(id, song.title, Stage.CHECK, "legato", "3~8마디")),
+                                listOf("하농", "왼손", "오른손", "양손", "느리게", "연결", "점검"))
+                        }
                     }
                     val pen = Brush.createWithColorIntArgb(StockBrushes.pressurePen(), Color.RED, 5f, 0.1f)
                     val samples = MutableStrokeInputBatch()
@@ -196,9 +197,6 @@ class StudyExchangeTest {
                 check(task.page == 2 && task.targetBpm == 95 && task.hand == "왼손")
                 check(state.exercises.forSong(id, EntryType.QUESTION).single().title == "왼손 운지")
                 check(state.exercises.forSong(id, EntryType.BOOKMARK).single().page == 2)
-                check("왼손 운지" !in state.coachReport())
-                check("왼손 운지" in state.coachReport(true))
-                check("9~16마디" in state.coachReport() && "95 BPM" in state.coachReport())
                 check(cloud.inspect().contains("확인 필요 0쪽"))
                 check(state.goal.minutes == 45 && state.goal.type == GoalType.BOTH)
                 val active = state.current.single()
@@ -214,15 +212,7 @@ class StudyExchangeTest {
                     check(lesson.week.size == 7 && lesson.week[0] == "하농" && lesson.week[6] == "점검")
                     check(lesson.nextDay == java.time.LocalDate.parse("2025-01-12").toEpochDay())
                 }
-                fun matches(data: ByteArray, color: Int): Boolean {
-                    if (bridge || color == Color.GREEN) return data.contentEquals(image(color))
-                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.size)
-                    val pixel = bitmap.getPixel(1, 1)
-                    bitmap.recycle()
-                    return listOf(0, 8, 16).all { shift ->
-                        kotlin.math.abs((pixel shr shift and 255) - (color shr shift and 255)) < 5
-                    }
-                }
+                fun matches(data: ByteArray, color: Int) = data.contentEquals(image(color))
                 val pages = sheets.observePages(id).first()
                 check(pages.size == 3)
                 listOf(Color.BLACK, if (step!! > 2) Color.GREEN else Color.RED, Color.BLUE).forEachIndexed { i, color ->

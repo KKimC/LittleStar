@@ -147,10 +147,12 @@ class ModeJourneyTest {
                 icon("뒤로가기")
             }
             icon("설정")
+            tap("계정 및 동기화")
+            tap("고급 설정")
             tap("전송 대기")
             find(hasText("Google 로그인 후 기기에 저장한 변경을 보낼 수 있어요.")).assertExists()
             tap("악보 이력")
-            find(hasText("동기화 관리")).assertExists()
+            find(hasText("고급 설정 접기")).assertExists()
         } finally {
             runBlocking {
                 app.deleteDirectoryUseCase(dir)
@@ -187,6 +189,7 @@ class ModeJourneyTest {
             tap("종료")
             icon("뒤로가기")
             icon("설정")
+            tap("화면 설정")
             tap("태블릿")
             find(hasText("악보 보관함")).assertExists()
             find(hasText(title) and hasText("2쪽") and hasClickAction())
@@ -219,6 +222,7 @@ class ModeJourneyTest {
             find(hasText("연습 시작")).assertExists()
             icon("뒤로가기")
             icon("설정")
+            tap("화면 설정")
             tap("휴대폰")
             tap("연습 기록")
             ui.waitUntil(10_000) { ui.onAllNodesWithText(title).fetchSemanticsNodes().size == 2 }

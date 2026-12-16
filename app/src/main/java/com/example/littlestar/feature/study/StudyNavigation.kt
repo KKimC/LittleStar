@@ -69,6 +69,14 @@ class StudyNavigation(private val nav: NavHostController, val phone: Boolean) {
         nav.currentBackStackEntry?.savedStateHandle?.set("lakeView", view)
     }
     fun settings() = nav.navigate(Routes.SETTINGS)
+    fun syncSettings() {
+        settings()
+        nav.currentBackStackEntry?.savedStateHandle?.set(OPEN_SYNC, true)
+    }
+    fun trash() {
+        nav.navigate("study/${Tab.MUSIC.name}")
+        nav.currentBackStackEntry?.savedStateHandle?.set("openTrash", true)
+    }
     fun back() { nav.popBackStack() }
 }
 
@@ -100,6 +108,7 @@ fun StudyBar(active: Tab = Tab.HOME) {
     }
 }
 
+internal const val OPEN_SYNC = "openSync"
 internal const val ROUTINE_IDS = "practiceRoutineIds"
 private const val OPEN_LESSON = "openLessonEditor"
 private const val NEW_LESSON_SHEET = "newLessonSheet"
@@ -131,7 +140,6 @@ fun NavGraphBuilder.studyGraph() {
         if (tab == Tab.LESSON) {
             LaunchedEffect(entry) {
                 if (entry.savedStateHandle.remove<Boolean>(OPEN_LESSON) == true) vm.startLesson()
-                entry.savedStateHandle.remove<android.net.Uri>("sharedLesson")?.let(vm::readLesson)
             }
         }
         val pending by entry.savedStateHandle.getStateFlow(NEW_LESSON_SHEET, 0L).collectAsState()
@@ -150,7 +158,7 @@ fun NavGraphBuilder.studyGraph() {
         ) { inset ->
             Box(Modifier.padding(inset).fillMaxSize()) {
                 when (tab) {
-                    Tab.MUSIC -> StudyLibrary(state, vm)
+                    Tab.MUSIC -> StudyLibrary(state, vm, entry.savedStateHandle["openTrash"] ?: false)
                     Tab.LESSON -> LessonScreen(state, vm, draft)
                     Tab.AUDIO -> RecordingsScreen(state)
                     Tab.STATS -> StatisticsScreen(state)

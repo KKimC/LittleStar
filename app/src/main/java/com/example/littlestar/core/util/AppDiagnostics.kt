@@ -15,14 +15,14 @@ class AppDiagnostics internal constructor(
         VIEW, TAP_PREVIOUS, TAP_MENU, TAP_NEXT, TURN_BLOCKED, IMAGE_ERROR, IMAGE_READY,
         SCROLL_START, SCROLL_SAMPLE, SCROLL_END, ZOOM_START, ZOOM_END, TOUCH, MULTITOUCH, DRAG,
         FOLDER_SELECT, PRACTICE_PAUSE, PRACTICE_RESUME, INK, RECORD, METRONOME,
-        SYNC_PULL, SYNC_PUSH, SYNC_SIGNED_OUT, SYNC_UNCONFIGURED, DRIVE_PERMISSION, DRIVE_IMPORT, PAGE_CONFLICT,
+        SYNC_PULL, SYNC_PUSH, SYNC_SIGNED_OUT, SYNC_UNCONFIGURED, PAGE_CONFLICT,
     }
     enum class Layout { SINGLE, SPREAD, SCROLL, PAPER }
     enum class Operation {
         FOLDER_ADD, FOLDER_RENAME, FOLDER_DELETE, SHEET_ADD, SHEET_MOVE, SHEET_DELETE,
         PAGES_ADD, PAGES_REPLACE, PAGE_REPLACE, NOTE_SAVE, SCAN_SAVE, PDF_READ, PHOTO_READ,
         PRACTICE_START, PRACTICE_SAVE, PRACTICE_DELETE, LESSON_SAVE, PLAN_EDIT, GOAL_EDIT,
-        DRIVE_CHECK, LESSON_IMPORT, SYNC, SYNC_FULL, SYNC_SONG, BACKUP, RESTORE,
+        SYNC, SYNC_FULL, SYNC_SONG, BACKUP, RESTORE,
         RECORD_SAVE, RECORD_DELETE, EXERCISE_SAVE, EXERCISE_DELETE,
     }
     internal data class Entry(val at: Long, val seq: Long, val text: String)
@@ -172,7 +172,7 @@ class AppDiagnostics internal constructor(
         fun describe(folder: String?, matchesSelection: Boolean?): String = buildString {
             if (sheet != null) {
                 val category = when (folder) {
-                    "간추린 체르니 100", "프린트 악보", "하농", "연주곡", "Dots 악보함" -> folder
+                    "간추린 체르니 100", "프린트 악보", "하농", "연주곡" -> folder
                     null -> "확인 불가"
                     else -> "기타 폴더"
                 }

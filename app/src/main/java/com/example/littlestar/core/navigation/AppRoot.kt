@@ -26,13 +26,13 @@ private fun ObserveScreens(nav: androidx.navigation.NavHostController, log: AppD
 }
 
 @Composable
-private fun OpenSharedFile(nav: androidx.navigation.NavHostController, uri: android.net.Uri?, lesson: Boolean) {
+private fun OpenSharedPdf(nav: androidx.navigation.NavHostController, uri: android.net.Uri?) {
     if (uri == null) return
     val opened = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(uri) {
         if (!opened.value) {
-            nav.navigate(if (lesson) "study/LESSON" else Routes.SCANNER)
-            nav.currentBackStackEntry?.savedStateHandle?.set(if (lesson) "sharedLesson" else "sharedPdf", uri)
+            nav.navigate(Routes.SCANNER)
+            nav.currentBackStackEntry?.savedStateHandle?.set("sharedPdf", uri)
             opened.value = true
         }
     }
@@ -44,7 +44,7 @@ private fun OpenSharedFile(nav: androidx.navigation.NavHostController, uri: andr
  * 설정에서 모드를 바꾸면 Flow 갱신으로 즉시 해당 UI로 전환된다.
  */
 @Composable
-fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false) {
+fun AppRoot(sharedScore: android.net.Uri? = null) {
     val container = LocalAppContainer.current
     val mode by container.settingsRepository.appMode.collectAsState(
         initial = container.settingsRepository.currentAppMode()
@@ -67,7 +67,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false)
             ObserveScreens(navController, container.diagnostics)
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, false)) {
                 AppNavHost(navController = navController)
-                OpenSharedFile(navController, sharedScore, sharedLesson)
+                OpenSharedPdf(navController, sharedScore)
             }
         }
 
@@ -76,7 +76,7 @@ fun AppRoot(sharedScore: android.net.Uri? = null, sharedLesson: Boolean = false)
             ObserveScreens(navController, container.diagnostics)
             CompositionLocalProvider(LocalStudyNav provides StudyNavigation(navController, true)) {
                 PhoneNavHost(navController = navController)
-                OpenSharedFile(navController, sharedScore, sharedLesson)
+                OpenSharedPdf(navController, sharedScore)
             }
         }
     }

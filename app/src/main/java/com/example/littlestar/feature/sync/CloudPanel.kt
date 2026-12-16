@@ -3,19 +3,20 @@ package com.example.littlestar.feature.sync
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.littlestar.core.util.*
 import com.example.littlestar.data.local.entity.CloudRow
 import com.example.littlestar.data.sync.json
 import com.example.littlestar.di.LocalAppContainer
-import com.example.littlestar.feature.settings.restartApp
 import com.example.littlestar.feature.study.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,31 +44,56 @@ private fun Confirm(title: String, text: String, action: String, dismiss: () -> 
 }
 
 @Composable
-internal fun CloudPanel(signed: Boolean) {
+internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Composable () -> Unit = {}) {
     val vm = cloudViewModel()
-    val context = LocalContext.current
     val app = LocalAppContainer.current
     val state by vm.state.collectAsState()
-    val message by vm.message.collectAsState()
+    val message by (if (data) vm.dataMessage else vm.message).collectAsState()
     val working by vm.working.collectAsState()
-    val restarting by vm.restart.collectAsState()
     val days by vm.retention.collectAsState()
     val study by studyViewModel().state.collectAsState()
     val busy = working || state.busy
-    LaunchedEffect(signed) { vm.refresh() }
-    LaunchedEffect(restarting) { if (restarting) restartApp(context) }
     var section by rememberSaveable { mutableStateOf("") }
     var restore by remember { mutableStateOf<CloudRow?>(null) }
     var remove by remember { mutableStateOf<List<CloudRow>>(emptyList()) }
     var make by remember { mutableStateOf(false) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    val inspection by vm.inspection.collectAsState()
     val options = buildList {
-        add("전송 대기"); add("변경 확인"); add("악보 이력")
-        if (signed) { add("연결 기기"); add("백업") }
-        add("저장 공간")
+        if (data) {
+            if (signed) add("클라우드 백업")
+            add("저장 공간")
+        } else {
+            if (signed) add("연결 기기")
+            if (state.conflicts.isNotEmpty() || advanced) add("변경 확인")
+            if (advanced) {
+                add("전송 대기")
+                add("악보 이력")
+            }
+        }
     }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-    Text("동기화 관리", style = MaterialTheme.typography.titleSmall)
-    Caption("대기 ${state.queue.size}건  ·  변경 확인 ${state.conflicts.size}건  ·  이전 악보 ${state.versions.size}개")
+    if (data) {
+        Text("보관함 관리", style = MaterialTheme.typography.titleMedium)
+    } else {
+        if (state.conflicts.isNotEmpty()) {
+            Text("확인할 변경 ${state.conflicts.size}건", color = MaterialTheme.colorScheme.error)
+            Caption("두 기기에서 다르게 수정했어요. 변경 확인에서 남길 내용을 선택하세요.")
+        }
+        if (signed && state.queue.isNotEmpty()) Caption("전송을 기다리는 변경 ${state.queue.size}건")
+        TextButton({
+            advanced = !advanced
+            if (!advanced && section != "연결 기기" && section != "변경 확인") section = ""
+        }, Modifier.fillMaxWidth()) {
+            Text(if (advanced) "고급 설정 접기" else "고급 설정", Modifier.weight(1f))
+            Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
+        }
+        if (advanced) {
+            Caption("전송 대기 ${state.queue.size}건  ·  이전 악보 ${state.versions.size}개")
+            advancedActions()
+            OutlinedButton(vm::inspect, enabled = !busy) { Text("악보·기록 무결성 검사") }
+            if (inspection.isNotEmpty()) Caption(inspection)
+        }
+    }
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEach { label ->
             FilterChip(selected = label == section, onClick = { section = if (label == section) "" else label },
@@ -137,7 +163,7 @@ internal fun CloudPanel(signed: Boolean) {
             }
             if (state.devices.isEmpty()) Caption("먼저 지금 동기화를 실행해 주세요.")
         }
-        "백업" -> {
+        "클라우드 백업" -> {
             val interval by vm.interval.collectAsState()
             Text("이 기기에서 자동 백업")
             Caption("데이터 요금이 없는 네트워크에서 배터리가 충분할 때 실행돼요. 선택하면 첫 백업을 예약해요.")
@@ -155,24 +181,25 @@ internal fun CloudPanel(signed: Boolean) {
             }
         }
         "저장 공간" -> {
-            val inspection by vm.inspection.collectAsState()
-            OutlinedButton(vm::inspect, enabled = !busy) { Text("악보·기록 무결성 검사") }
-            if (inspection.isNotEmpty()) Caption(inspection)
             val versions = state.versions.filterNot { it.dirty }.sumOf { it.json().optLong("bytes") }
             val backups = state.backups.sumOf { it.json().optLong("bytes") }
-            Text("클라우드 보관 파일  ${(versions + backups).bytesText()}")
-            Caption("악보 이력 ${versions.bytesText()}  ·  백업 ${backups.bytesText()}")
+            if (signed) {
+                Text("클라우드 보관 파일  ${(versions + backups).bytesText()}")
+                Caption("악보 이력 ${versions.bytesText()}  ·  백업 ${backups.bytesText()}")
+            }
             val active by produceState<Long?>(null, versions, backups, state.last) {
                 value = app.cloud.localBytes()
             }
             active?.let { Caption("이 기기의 악보·필기·연습 녹음  ${it.bytesText()}") }
-            Caption("현재 원본은 보관 파일 정리에서 제외돼요.")
-            Text("보관 기간", Modifier.padding(top = 10.dp))
-            Choices(listOf(30, 90, 180, 365), days, { "${it}일" }, vm::days)
-            val expired = state.expired(days)
-            Caption("최근 백업 한 개와 미해결 충돌은 남겨요. 확인을 눌러야 파일을 삭제해요.")
-            OutlinedButton({ remove = expired }, enabled = signed && expired.isNotEmpty() && !busy && state.online) {
-                Text("${expired.size}개 정리 · ${expired.sumOf { it.json().optLong("bytes") }.bytesText()}")
+            if (signed) {
+                Caption("현재 원본은 보관 파일 정리에서 제외돼요.")
+                Text("보관 기간", Modifier.padding(top = 10.dp))
+                Choices(listOf(30, 90, 180, 365), days, { "${it}일" }, vm::days)
+                val expired = state.expired(days)
+                Caption("최근 백업 한 개와 미해결 충돌은 남겨요. 확인을 눌러야 파일을 삭제해요.")
+                OutlinedButton({ remove = expired }, enabled = expired.isNotEmpty() && !busy && state.online) {
+                    Text("${expired.size}개 정리 · ${expired.sumOf { it.json().optLong("bytes") }.bytesText()}")
+                }
             }
         }
     }

@@ -25,7 +25,6 @@ class MainActivity : ComponentActivity() {
         val container = (application as PianoFlowApplication).container
         container.diagnostics.event(Event.FOREGROUND)
         container.live.start()
-        container.dots.onOpen(container.appScope)
     }
 
     override fun onStop() {
@@ -36,7 +35,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun sharedScore(): android.net.Uri? {
-        if (intent.type !in setOf("application/pdf", "application/zip", "application/x-zip-compressed")) return null
+        if (intent.type != "application/pdf") return null
         val uri = when (intent.action) {
             android.content.Intent.ACTION_VIEW -> intent.data
             android.content.Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(
@@ -66,7 +65,7 @@ class MainActivity : ComponentActivity() {
                     controller.isAppearanceLightNavigationBars = lightBackground
                 }
                 CompositionLocalProvider(LocalAppContainer provides appContainer) {
-                    AppRoot(sharedScore(), sharedLesson = intent.type != "application/pdf")
+                    AppRoot(sharedScore())
                 }
             }
         }

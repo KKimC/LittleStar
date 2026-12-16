@@ -218,17 +218,14 @@ class StudyRepository(
         changed()
     }
 
-    // 악보 교체와 숙제 반영이 모두 성공할 때만 바깥 트랜잭션을 확정한다.
     internal suspend fun persistLesson(
         key: String, date: Long, nextDay: Long?, note: String, items: List<LessonItem>,
-        week: List<String> = emptyList(), keepFeedback: Set<Long> = emptySet(),
+        week: List<String> = emptyList(),
     ) {
         dao.addLesson(LessonRow(key, date, nextDay, note, false, week.joinToString("\n")))
         dao.addItems(items.mapIndexed { i, line ->
             val old = get(line.sheetId)
-            // 이번에 언급하지 않은 기존 피드백을 새 레슨에서 들은 말로 기록하지 않는다.
-            val feedback = if (line.sheetId in keepFeedback) old.feedback else line.feedback
-            write(line.sheetId, old.copy(stage = line.stage, feedback = feedback, assignment = line.assignment), lesson = true)
+            write(line.sheetId, old.copy(stage = line.stage, feedback = line.feedback, assignment = line.assignment), lesson = true)
             LessonItemRow(key, i, line.sheetId, line.title, line.stage, line.feedback, line.assignment)
         })
     }

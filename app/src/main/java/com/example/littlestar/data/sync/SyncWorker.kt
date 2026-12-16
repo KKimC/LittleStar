@@ -31,8 +31,6 @@ class SyncWorker(
         val result = container.syncEngine.sync()
         return if (result.success) {
             container.syncPreferences.setLastSyncAt(System.currentTimeMillis())
-            // 백그라운드 동기화 직후 프로세스가 종료되어도 연결된 요약 파일을 갱신한다.
-            container.coach.refresh(force = false)
             // 실행 중 KEEP으로 합쳐진 변경 요청도 한 번 더 처리한다.
             if (requested != container.syncPreferences.pendingRequest) Result.retry() else Result.success()
         } else {

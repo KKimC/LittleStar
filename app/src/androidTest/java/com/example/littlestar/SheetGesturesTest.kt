@@ -263,7 +263,7 @@ class SheetGesturesTest {
             find(hasText("첫 물빛", substring = true)).assertExists()
             tap("리포트")
             tap("월간 보기")
-            tap("Dots용 요약 미리보기")
+            tap("연습 요약 미리보기")
             find(hasText("복사") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
             check(ui.onAllNodes(hasText(title, substring = true) and hasAnyAncestor(isDialog())).fetchSemanticsNodes().isEmpty())
             tap("취소")
@@ -278,7 +278,8 @@ class SheetGesturesTest {
         val app = (ui.activity.application as PianoFlowApplication).container
         check(!app.syncAuth.isSignedIn())
         for (i in 1..2) {
-            val file = File(ui.activity.cacheDir, "qa-score-$i.pdf")
+            val prefix = args.getString("pdfFixture")?.also { require(it.matches(Regex("[a-z0-9]+"))) }
+            val file = File(ui.activity.cacheDir, "qa-score-${prefix?.let { "$it-" }.orEmpty()}$i.pdf")
             val data = runBlocking { app.scorePdf.read(file.name) { file.inputStream() } }
             check(data.pages.size == 2)
             withScore(mode, data.pages) { title ->
@@ -347,6 +348,7 @@ class SheetGesturesTest {
             find(hasText(if (landscape) "연습 시작" else "전체 화면 악보 보기")).assertExists()
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             find(hasContentDescription("설정") and hasClickAction()).performClick()
+            find(hasText("앱 정보") and hasClickAction()).performScrollTo().performClick()
             find(hasText("진단 기록 보기")).performScrollTo().performClick()
             find(hasText("마지막 악보 저장 폴더 · 기타 폴더", substring = true)).assertExists()
             val log = (ui.activity.application as PianoFlowApplication).container.diagnostics.snapshot().text()
@@ -564,6 +566,65 @@ class SheetGesturesTest {
         }
     }
 
+    @Test fun settingsNavigation() {
+        val mode = args.getString("settingsMode")
+        assumeTrue(mode == "PHONE" || mode == "TABLET")
+        val app = (ui.activity.application as PianoFlowApplication).container
+        check(!app.syncAuth.isSignedIn())
+        val settings = app.settingsRepository
+        val initial = settings.currentAppMode()
+        val split = mode == "TABLET" && ui.activity.resources.configuration.screenWidthDp >= 600
+        fun tap(label: String) {
+            find(hasText(label) and hasClickAction()).performScrollTo().performTouchInput { click() }
+        }
+        fun list() {
+            if (!split) ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+            find(hasText("계정 및 동기화") and hasClickAction())
+        }
+        try {
+            runBlocking { settings.setAppMode(AppMode.valueOf(requireNotNull(mode))) }
+            find(hasContentDescription("설정") and hasClickAction()).performClick()
+            find(hasText("데이터 관리") and hasClickAction())
+            capture("settings-menu")
+            if (!split) ui.onNodeWithText("고급 설정").assertDoesNotExist()
+            tap("계정 및 동기화")
+            find(hasText("고급 설정")).assertExists()
+            ui.onNodeWithText("전송 대기").assertDoesNotExist()
+            ui.onNodeWithText("자동 동기화").assertDoesNotExist()
+            ui.onNodeWithText("지금 백업").assertDoesNotExist()
+            capture("settings-account")
+            tap("고급 설정")
+            tap("악보·기록 무결성 검사")
+            find(hasText("확인 필요", substring = true))
+            tap("전송 대기")
+            find(hasText("Google 로그인 후 기기에 저장한 변경을 보낼 수 있어요."))
+            list()
+            tap("연습 설정")
+            find(hasText("일일 연습 목표"))
+            list()
+            tap("별빛 호수")
+            find(hasText("움직임 줄이기"))
+            list()
+            tap("앱 정보")
+            find(hasText("진단 기록 보기"))
+            list()
+            tap("데이터 관리")
+            find(hasText("지금 백업"))
+            ui.onNodeWithText("클라우드 백업").assertDoesNotExist()
+            tap("백업 복원")
+            find(hasText("취소") and hasAnyAncestor(isDialog())).performClick()
+            tap("저장 공간")
+            find(hasText("이 기기의 악보", substring = true))
+            capture("settings-data")
+            tap("악보 휴지통 열기")
+            find(hasText("휴지통") and isSelected())
+            find(hasContentDescription("뒤로가기")).performClick()
+            find(hasText("지금 백업"))
+        } finally {
+            if (initial != null) runBlocking { settings.setAppMode(initial) }
+        }
+    }
+
     @Test fun homeShortcutsAndTheme() {
         val app = (ui.activity.application as PianoFlowApplication).container
         val settings = app.settingsRepository
@@ -590,12 +651,14 @@ class SheetGesturesTest {
                 find(hasText("오늘의 연습 시작")).assertIsDisplayed()
                 capture("home-light")
                 find(hasContentDescription("설정")).performClick()
+                tap("화면 설정")
                 tap("시스템 설정")
                 ui.waitUntil(5000) { settings.theme.value == AppTheme.SYSTEM }
                 tap("밤하늘")
                 ui.waitUntil(5000) { settings.theme.value == AppTheme.DARK }
                 capture("night-settings")
                 back()
+                if (!landscape) back()
                 find(hasText("오늘의 연습 시작")).assertIsDisplayed()
                 capture("home-dark")
                 if (landscape) {
@@ -751,12 +814,19 @@ class SheetGesturesTest {
         assumeTrue(args.getString("scoreGestures") == "true")
         val app = (ui.activity.application as PianoFlowApplication).container
         check(!app.syncAuth.isSignedIn())
-        fun settings() = find(hasContentDescription("설정") and hasClickAction()).performClick()
+        fun settings() {
+            find(hasContentDescription("설정") and hasClickAction()).performClick()
+            find(hasText("앱 정보") and hasClickAction()).performScrollTo().performClick()
+        }
         fun tap(text: String) = find(hasText(text) and hasClickAction()).performScrollTo().performClick()
         withScore(AppMode.TABLET) { title ->
             settings()
             find(hasContentDescription("상세 진단 전환")).performScrollTo().performClick()
             check(app.diagnostics.detailed())
+            if (ui.activity.resources.configuration.screenWidthDp < 600) {
+                ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+                find(hasText("앱 정보") and hasClickAction())
+            }
             ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
             find(hasText("최근 등록 · $title  (7쪽)")).performScrollTo().performClick()
             tap("연습 시작")
@@ -771,7 +841,9 @@ class SheetGesturesTest {
             settings()
             val text = app.diagnostics.snapshot().text()
             listOf("TOUCH x=50%", "MULTITOUCH", "ZOOM_START", "ZOOM_END", "TAP_MENU", "SCREEN practice_viewer",
-                "IMAGE_READY", "PRACTICE_SAVE OK", "heapMiB=").forEach { check(it in text) { "Missing $it" } }
+                "IMAGE_READY", "PRACTICE_SAVE OK", "heapMiB=").forEach {
+                check(it in text) { "Missing $it · " + text.lines().filter { line -> "PRACTICE_" in line } }
+            }
             tap("기록 지우기")
             find(hasText("지우기") and hasAnyAncestor(isDialog())).performClick()
             find(hasText("기기의 진단 기록을 지웠어요."))

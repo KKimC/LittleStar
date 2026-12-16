@@ -18,14 +18,14 @@ import com.example.littlestar.di.LocalAppContainer
 import com.example.littlestar.domain.model.*
 
 @Composable
-fun StudyLibrary(state: StudyState, vm: StudyViewModel) {
+fun StudyLibrary(state: StudyState, vm: StudyViewModel, openTrash: Boolean = false) {
     val nav = LocalStudyNav.current
     RoutineError(vm)
     val app = LocalAppContainer.current
     val dirs by vm.directories.collectAsState()
     val cloud by com.example.littlestar.feature.sync.cloudViewModel().state.collectAsState()
     val selected by app.settingsRepository.selectedDirectory.collectAsState(null)
-    var filter by rememberSaveable { mutableStateOf("전체") }
+    var filter by rememberSaveable { mutableStateOf(if (openTrash) "휴지통" else "전체") }
     var query by rememberSaveable { mutableStateOf("") }
     var edit by rememberSaveable { mutableStateOf<Long?>(null) }
     var empty by rememberSaveable { mutableStateOf(false) }

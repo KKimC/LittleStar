@@ -70,8 +70,11 @@ fun AppNavHost(
             )
         }
 
-        composable(Routes.SETTINGS) {
-            SettingsScreen(onBack = { navController.popBackStack() })
+        composable(Routes.SETTINGS) { entry ->
+            SettingsScreen(
+                onBack = { navController.popBackStack() },
+                openSync = entry.savedStateHandle[com.example.littlestar.feature.study.OPEN_SYNC] ?: false,
+            )
         }
 
         composable(

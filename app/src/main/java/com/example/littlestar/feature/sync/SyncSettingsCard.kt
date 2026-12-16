@@ -2,13 +2,10 @@ package com.example.littlestar.feature.sync
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -25,10 +22,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.littlestar.core.design.components.PianoCard
 import com.example.littlestar.core.design.components.SectionTitle
-import com.example.littlestar.core.design.theme.Dimens
 import com.example.littlestar.core.util.formatDate
 import com.example.littlestar.core.util.formatTime
 import com.example.littlestar.data.sync.SyncScheduler
@@ -52,7 +50,10 @@ fun SyncSettingsCard() {
     }
     val uiState by viewModel.state.collectAsState()
 
-    val busy by container.cloud.running.collectAsState()
+    val cloud = cloudViewModel()
+    val state by cloud.state.collectAsState()
+    val working by cloud.working.collectAsState()
+    val busy = state.busy || uiState.running || working
     val webClientId = remember { container.syncAuth.webClientId() }
     val googleClient = remember(webClientId) {
         if (webClientId == null) {
@@ -84,111 +85,70 @@ fun SyncSettingsCard() {
     }
 
     LaunchedEffect(uiState.signedIn, uiState.autoSync) {
+        cloud.refresh()
         if (uiState.signedIn && uiState.autoSync) SyncScheduler.enablePeriodic(context)
         else SyncScheduler.disablePeriodic(context)
         container.live.refresh()
     }
 
     PianoCard {
-        SectionTitle("동기화")
-        Text("로그인·로그아웃 시 앱을 다시 열어 계정별 보관함으로 전환해요. 로그아웃 후 자료는 게스트 보관함에 남아요.")
-        Spacer(Modifier.height(Dimens.SmallSpacing))
-
-        if (!uiState.configured) {
-            Text(
-                text = "Firebase 설정 파일(google-services.json)이 없어 동기화가 비활성 상태입니다.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CloudPanel(false)
-            return@PianoCard
-        }
-
-        if (!uiState.signedIn) {
-            Text(
-                text = "두 기기에서 같은 Google 계정으로 로그인하세요. 바로 옮기려면 원본 기기에서 먼저 동기화한 뒤 다른 기기에서 동기화하세요. 레슨과 진도, 연습 기록, 악보와 필기도 함께 동기화됩니다.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(Dimens.SmallSpacing))
-            Button(
-                onClick = { googleClient?.let { signInLauncher.launch(it.signInIntent) } },
-                enabled = googleClient != null,
-            ) {
-                Text("Google 로그인")
+        SectionTitle(if (uiState.signedIn) "Google 계정" else "기기 간 동기화")
+        Spacer(Modifier.height(8.dp))
+        when {
+            !uiState.configured -> SyncHint("이 버전에서는 기기에만 저장돼요. 백업은 데이터 관리에서 할 수 있어요.")
+            !uiState.signedIn -> {
+                SyncHint("휴대폰과 태블릿에서 같은 Google 계정으로 로그인하면 악보와 필기, 레슨, 연습 기록을 함께 볼 수 있어요.")
+                Spacer(Modifier.height(14.dp))
+                Button(
+                    onClick = { googleClient?.let { signInLauncher.launch(it.signInIntent) } },
+                    enabled = googleClient != null,
+                ) { Text("Google 로그인") }
+                SyncHint(if (googleClient == null) "이 버전에서는 Google 로그인을 사용할 수 없어요."
+                    else "로그인하면 앱을 다시 열어 계정 보관함으로 전환해요.")
             }
-            if (googleClient == null) {
-                Spacer(Modifier.height(Dimens.TinySpacing))
-                Text(
-                    text = "google-services.json에 웹 OAuth 클라이언트(default_web_client_id)가 필요합니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary,
-                )
-            }
-        } else {
-            Text(
-                text = uiState.email ?: "로그인됨",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(Modifier.height(Dimens.SmallSpacing))
-            Row(horizontalArrangement = Arrangement.spacedBy(Dimens.SmallSpacing)) {
-                Button(onClick = viewModel::syncNow, enabled = !uiState.running && !busy) {
-                    Text(if (uiState.running) "동기화 중..." else "지금 동기화")
-                }
-                OutlinedButton(onClick = { viewModel.signOut(); googleClient?.signOut(); com.example.littlestar.feature.settings.restartApp(context) }, enabled = !uiState.running && !busy) {
-                    Text("로그아웃")
-                }
-            }
-            TextButton(onClick = viewModel::resyncAll, enabled = !uiState.running && !busy) {
-                Text("전체 다시 동기화")
+            else -> {
+                Text(uiState.email ?: "로그인됨")
+                SyncHint("로그아웃하면 앱을 다시 열어 별도의 게스트 보관함으로 전환해요.")
+                TextButton(onClick = {
+                    viewModel.signOut()
+                    googleClient?.signOut()
+                    com.example.littlestar.feature.settings.restartApp(context)
+                }, enabled = !busy) { Text("로그아웃") }
             }
         }
+        if (!uiState.signedIn) uiState.message?.let { SyncHint(it) }
+    }
 
-        Spacer(Modifier.height(Dimens.SmallSpacing))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "자동 동기화",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = uiState.autoSync,
-                onCheckedChange = { enabled ->
-                    viewModel.setAutoSync(enabled)
-                },
-            )
+    if (uiState.signedIn) PianoCard {
+        SectionTitle(if (busy) "작업 중" else state.status())
+        val last = listOfNotNull(state.last, uiState.lastSyncAt).maxOrNull()
+        SyncHint(if (last == null) "아직 동기화한 기록이 없어요." else
+            "마지막 동기화 · ${formatDate(last)} ${formatTime(last)}")
+        Spacer(Modifier.height(12.dp))
+        Button(viewModel::syncNow, Modifier.fillMaxWidth(), enabled = !busy) {
+            Text(if (uiState.running) "동기화 중…" else "지금 동기화")
         }
-
-        Text(
-            text = "앱을 사용하는 동안 다른 기기의 변경을 감지해요. 연결이 돌아오면 전송을 재개하고 백그라운드에서도 주기적으로 확인해요.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        CloudPanel(uiState.signedIn)
-
-        uiState.lastSyncAt?.let { last ->
-            Spacer(Modifier.height(Dimens.TinySpacing))
-            Text(
-                text = "마지막 동기화: ${formatDate(last)} ${formatTime(last)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        uiState.message?.let { SyncHint(it) }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("자동 동기화", Modifier.weight(1f))
+            Switch(checked = uiState.autoSync, onCheckedChange = viewModel::setAutoSync,
+                modifier = Modifier.semantics { contentDescription = "자동 동기화 전환" })
         }
+        SyncHint(if (uiState.autoSync) "변경한 내용을 자동으로 보내고, 연결이 끊기면 다시 연결될 때 이어서 보내요."
+            else "두 기기에서 차례로 ‘지금 동기화’를 누르세요. 변경한 기기에서 먼저 시작하세요.")
+    }
 
-        uiState.message?.let { msg ->
-            Spacer(Modifier.height(Dimens.TinySpacing))
-            Text(
-                text = msg,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
-            )
+    PianoCard {
+        CloudPanel(signed = uiState.signedIn, data = false) {
+            if (uiState.signedIn) {
+                OutlinedButton(viewModel::resyncAll, enabled = !busy) { Text("전체 다시 동기화") }
+                SyncHint("누락된 악보나 기록이 있을 때 전체 자료를 다시 확인해요.")
+            }
         }
     }
+}
+
+@Composable
+private fun SyncHint(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
