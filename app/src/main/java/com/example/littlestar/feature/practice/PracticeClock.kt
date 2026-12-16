@@ -11,7 +11,11 @@ import com.example.littlestar.domain.repository.PracticeRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.completeWith
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -83,9 +87,17 @@ class PracticeClock(
             startedRealtimeMs = startMs, endedAt = null, durationSeconds = null,
             dailyMemo = null, status = PracticeSessionStatus.RUNNING, lakeTrace = trace.snapshot(0),
         )
-        active = scope.async {
-            study.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.PRACTICE_START, sheetId) {
-                session.copy(id = repository.insertSession(session))
+        // 화면이 닫혀도 이미 시작한 DB 삽입과 종료 저장은 끝까지 마친다.
+        // 타이머와 중간 저장만 화면 생명주기를 따른다.
+        val inserted = CompletableDeferred<PracticeSession>()
+        active = inserted
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                inserted.completeWith(runCatching {
+                    study.diagnostics.measure(com.example.littlestar.core.util.AppDiagnostics.Operation.PRACTICE_START, sheetId) {
+                        session.copy(id = repository.insertSession(session))
+                    }
+                })
             }
         }
         onTick(true, 0)
@@ -114,10 +126,12 @@ class PracticeClock(
         val currentTask = task
         val tempo = bpm()
         onTick(false, seconds)
-        val session = pending.await()
-        study.logSession(session.copy(
-            endedAt = session.startedAt + offset, durationSeconds = seconds.toInt(), lakeTrace = saved,
-            dailyMemo = memo?.takeIf { it.isNotBlank() }, status = PracticeSessionStatus.COMPLETED,
-        ), tempo, currentTask, result)
+        withContext(NonCancellable) {
+            val session = pending.await()
+            study.logSession(session.copy(
+                endedAt = session.startedAt + offset, durationSeconds = seconds.toInt(), lakeTrace = saved,
+                dailyMemo = memo?.takeIf { it.isNotBlank() }, status = PracticeSessionStatus.COMPLETED,
+            ), tempo, currentTask, result)
+        }
     }
 }

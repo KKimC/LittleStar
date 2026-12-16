@@ -12,6 +12,9 @@ import com.example.littlestar.data.repository.StudyRepository
 import com.example.littlestar.domain.model.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.CoroutineStart
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +29,22 @@ class StudyWorkflowTest {
     private val study = StudyRepository(db, sheets, RoomPracticeRepository(db.practiceSessionDao()), PracticeGoal()) {}
 
     @After fun close() = db.close()
+
+    @Test fun stoppingThenLeavingScreenCommitsThePractice() = runBlocking {
+        SeedData.seed(db)
+        val screen = kotlinx.coroutines.Job()
+        val owner = kotlinx.coroutines.CoroutineScope(coroutineContext + screen)
+        val clock = com.example.littlestar.feature.practice.PracticeClock(1L,
+            RoomPracticeRepository(db.practiceSessionDao()), owner, study, { null }) { _, _ -> }
+        clock.start()
+        // 종료 버튼을 누른 직후 화면을 닫으면 버튼의 코루틴은 취소된다.
+        val leaving = launch(start = CoroutineStart.UNDISPATCHED) { clock.stop("완료") }
+        screen.cancel()
+        leaving.cancelAndJoin()
+        screen.join()
+        val saved = study.state.first().sessions.single()
+        check(saved.status == PracticeSessionStatus.COMPLETED && saved.dailyMemo == "완료")
+    }
 
     @Test fun timedTasksExcludeRestAndKeepActualCountOptional() = runBlocking {
         SeedData.seed(db)
