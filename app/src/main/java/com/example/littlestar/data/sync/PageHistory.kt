@@ -14,6 +14,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+// 구버전 이력도 같은 분류를 쓰도록 저장 당시의 사유와 정확히 일치할 때만 묶는다.
+internal const val PHOTO_CONFLICT = "사진 충돌 · 이 기기"
+
+internal fun CloudRow.isPhotoConflict(): Boolean =
+    kind == "pageVersions" && song > 0 && json().let {
+        it.optBoolean("conflict") && !it.optBoolean("removed") &&
+            it.optInt("order") > 0 && it.optString("reason") == PHOTO_CONFLICT
+    }
+
 internal fun File.sha(): String {
     val hash = MessageDigest.getInstance("SHA-256")
     inputStream().buffered().use { input ->
@@ -163,6 +172,11 @@ class PageHistory internal constructor(
     }
 
     internal suspend fun acknowledge(row: CloudRow) {
-        dao.save(row.copy(payload = row.json().put("conflict", false).toString(), dirty = true))
+        val info = row.json()
+        // 이미 동기화한 ZIP은 불변이다. 확인 상태만 전송하도록 로컬에 표시한다.
+        if (!row.dirty && info.optString("sha256").isNotBlank()) {
+            dao.save(CloudRow("base", "ack.${row.id}", row.song, row.at, info.getString("sha256")))
+        }
+        dao.save(row.copy(payload = info.put("conflict", false).toString(), dirty = true))
     }
 }

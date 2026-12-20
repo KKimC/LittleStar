@@ -20,14 +20,21 @@ android {
         applicationId = "com.example.littlestar"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        // 개인 배포 주소는 APK 빌드 시에만 전달한다. 공개 버전 파일에는 URL을 넣지 않는다.
+        debug {
+            val folder = providers.gradleProperty("littleStarApkFolder").orNull.orEmpty()
+            require(folder.isEmpty() || folder.matches(Regex("https://[A-Za-z0-9.-]+/[A-Za-z0-9_/-]+")))
+            buildConfigField("String", "APK_FOLDER", "\"$folder\"")
+        }
         release {
+            buildConfigField("String", "APK_FOLDER", "\"\"")
             optimization {
                 enable = false
             }

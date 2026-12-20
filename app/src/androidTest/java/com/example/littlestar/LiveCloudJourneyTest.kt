@@ -9,6 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.littlestar.data.local.PianoFlowDatabase
+import com.example.littlestar.data.local.entity.SheetPageEntity
 import com.example.littlestar.data.sync.*
 import com.example.littlestar.di.AppContainer
 import com.example.littlestar.domain.model.*
@@ -105,8 +106,31 @@ class LiveCloudJourneyTest {
                 val automatic = find(hasContentDescription("자동 동기화 전환"))
                 automatic.assertIsOn().performClick()
                 ui.waitUntil(5000) { !isolated.syncPreferences.autoSyncEnabled }
+                runBlocking {
+                    val files = isolated.sheetFileStorage
+                    val path = files.savePages(id, listOf("original".toByteArray())).single()
+                    db.sheetPageDao().insert(SheetPageEntity(sheetMusicId = id, pageOrder = 1, filePath = path))
+                    repeat(2) { isolated.cloud.history.capture(id, 1, path, PHOTO_CONFLICT, true) }
+                    files.toFile(path).writeText("current")
+                }
                 click("지금 동기화")
                 find(hasText("동기화 완료 (올림", substring = true))
+                click("변경 확인")
+                click("사진 2건 현재 유지")
+                find(hasText("2건 유지") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
+                find(hasText("사진 2건의 현재 악보와 필기를 유지했어요."))
+                click("지금 동기화")
+                runBlocking {
+                    withTimeout(30000) {
+                        while (db.syncDao().pending("pageVersions").isNotEmpty() || isolated.cloud.running.value) delay(200)
+                    }
+                    val remote = store.pull("pageVersions", 0)
+                    check(remote.size == 2 && remote.none {
+                        org.json.JSONObject(it.fields["payload"] as String).getBoolean("conflict")
+                    })
+                    val page = db.sheetPageDao().getForSheetOnce(id).single()
+                    check(isolated.sheetFileStorage.toFile(page.filePath).readText() == "current")
+                }
                 automatic.assertIsOff().performClick()
                 ui.waitUntil(5000) { isolated.syncPreferences.autoSyncEnabled }
                 ui.onNodeWithText("전체 다시 동기화").assertDoesNotExist()
@@ -150,7 +174,7 @@ class LiveCloudJourneyTest {
             app.deleteDatabase(dbName)
             File(app.cacheDir, "$dbName.lck").delete()
             root.deleteRecursively()
-            for (name in listOf("pianoflow_settings", "pianoflow_sync", "practice_tools")) app.deleteSharedPreferences("$key-$name")
+            for (name in listOf("pianoflow_settings", "pianoflow_sync", "practice_tools", "app_updates")) app.deleteSharedPreferences("$key-$name")
         }
     }
 }

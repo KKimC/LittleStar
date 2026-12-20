@@ -53,6 +53,9 @@ class AppContainer(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     internal val diagnosticStore = com.example.littlestar.data.storage.DiagnosticStore(userData.noBackupFilesDir, scope)
     internal val diagnostics = diagnosticStore.log
+    internal val appUpdates by lazy {
+        com.example.littlestar.data.repository.AppUpdates(userData.getSharedPreferences("app_updates", Context.MODE_PRIVATE))
+    }
     val practicePrefs = userData.getSharedPreferences("practice_tools", Context.MODE_PRIVATE)
     fun scheduleBackup() = com.example.littlestar.data.sync.BackupWorker.schedule(
         appContext, syncAuth.uid(), syncPreferences.backupInterval)

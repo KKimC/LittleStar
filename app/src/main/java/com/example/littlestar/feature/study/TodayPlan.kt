@@ -63,6 +63,7 @@ fun TodayPlan(split: Boolean = false) {
             if (!split) com.example.littlestar.feature.lake.LakeHome()
             com.example.littlestar.feature.lake.LakeStart(state, first, upcoming == null, start)
         } else PracticeSummary(state, first, upcoming == null, start)
+        com.example.littlestar.feature.settings.UpdateNotice()
         PianoCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("연습 목록", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,

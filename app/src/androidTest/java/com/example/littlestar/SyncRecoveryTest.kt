@@ -11,6 +11,9 @@ import com.example.littlestar.data.local.entity.SheetMusicEntity
 import com.example.littlestar.data.local.entity.SheetPageEntity
 import com.example.littlestar.data.storage.RecordingFileStorage
 import com.example.littlestar.data.storage.SheetFileStorage
+import com.example.littlestar.data.sync.PHOTO_CONFLICT
+import com.example.littlestar.data.sync.isPhotoConflict
+import com.example.littlestar.data.sync.json
 import com.example.littlestar.data.sync.RemoteRecord
 import com.example.littlestar.data.sync.SyncEngine
 import com.example.littlestar.data.sync.SyncStore
@@ -311,6 +314,79 @@ class SyncRecoveryTest {
         tablet.sync()
         phone.sync()
         check(phone.page().readText() == "B")
+    }
+
+    @Test fun keepPhotosSurvivesRetryAndFullSyncWithoutResendingArchives() = runBlocking {
+        val id = phone.add()
+        phone.replace(id, "current")
+        val cloud = phone.engine.cloud
+        val dao = phone.db.syncDao()
+        val path = phone.db.sheetPageDao().getAllOnce().single().filePath
+        val ink = File(phone.page().parentFile, "page-001-ink.dat")
+        ink.writeText("pencil")
+        for (reason in listOf(PHOTO_CONFLICT, PHOTO_CONFLICT, "필기 충돌 · 이 기기", "삭제 전 수정본")) {
+            cloud.history.capture(id, 1, path, reason, conflict = true)
+        }
+        phone.sync()
+        tablet.sync()
+        val selected = dao.rows("pageVersions")
+        val uploads = remote.uploads
+        check(cloud.keepPhotos(selected + selected) == 2)
+        check(cloud.keepPhotos(selected) == 0)
+        check(phone.page().readText() == "current" && ink.readText() == "pencil")
+        check(dao.pending("pageVersions").size == 2)
+        remote.failWrite = true
+        check(!phone.engine.sync().success)
+        check(dao.pending("pageVersions").size == 2)
+        remote.failWrite = false
+        phone.sync()
+        check(remote.uploads == uploads)
+        tablet.sync(full = true)
+        phone.sync(full = true)
+        for (db in listOf(phone.db, tablet.db)) {
+            val rows = db.syncDao().rows("pageVersions")
+            check(rows.size == 4 && rows.none { it.dirty || it.isPhotoConflict() })
+            check(rows.count { it.json().getBoolean("conflict") } == 2)
+        }
+        val photo = selected.first { it.isPhotoConflict() }
+        val saved = requireNotNull(tablet.db.syncDao().row(photo.kind, photo.id))
+        check(tablet.engine.cloud.compare(saved).second.decodeToString() == "current")
+        check(dao.rows("base").none { it.id.startsWith("ack.") })
+    }
+
+    @Test fun keepPhotosIgnoresNewChangedAndMissingPagesAndUploadsNewArchive() = runBlocking {
+        val cloud = phone.engine.cloud
+        val dao = phone.db.syncDao()
+        val id = phone.add()
+        phone.replace(id, "valid")
+        val path = phone.db.sheetPageDao().getAllOnce().single().filePath
+        for (order in listOf(1, 1, 2)) cloud.history.capture(id, order, path, PHOTO_CONFLICT, true)
+        val selected = dao.rows("pageVersions")
+        val changed = selected.first { it.json().getInt("order") == 1 }
+        dao.save(changed.copy(payload = changed.json().put("title", "renamed").toString()))
+        cloud.history.capture(id, 1, path, PHOTO_CONFLICT, true)
+        check(cloud.keepPhotos(selected) == 1)
+        check(dao.rows("pageVersions").count { it.isPhotoConflict() } == 3)
+        phone.sync()
+        check(remote.uploads == 5) // 원본 1개 + 아직 서버에 없던 이력 4개
+        check(dao.rows("pageVersions").none { it.dirty })
+    }
+
+    @Test fun legacyPageWithoutHashDoesNotConflictWithIdenticalPhotoOrOverwriteLocalEdit() = runBlocking {
+        phone.replace(phone.add(), "base")
+        phone.sync()
+        tablet.sync()
+        val record = remote.pull("pages", 0).single()
+        val path = record.fields["storagePath"] as String
+        tablet.page().writeText("same-change")
+        remote.uploadBytes(path, "same-change".toByteArray())
+        remote.upsert("pages", record.remoteId, mapOf("sha256" to null))
+        tablet.sync(full = true)
+        check(tablet.db.syncDao().rows("pageVersions").isEmpty())
+        tablet.page().writeText("local")
+        tablet.sync(full = true)
+        check(tablet.page().readText() == "local")
+        check(tablet.db.syncDao().rows("pageVersions").isEmpty())
     }
 
     @Test fun changedSheetSurvivesRemotePurge() = runBlocking {

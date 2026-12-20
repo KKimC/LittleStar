@@ -77,9 +77,20 @@ internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Compos
     } else {
         if (state.conflicts.isNotEmpty()) {
             Text("확인할 변경 ${state.conflicts.size}건", color = MaterialTheme.colorScheme.error)
-            Caption("두 기기에서 다르게 수정했어요. 변경 확인에서 남길 내용을 선택하세요.")
+            val photos = state.photoConflicts.size
+            val other = state.conflicts.size - photos
+            Caption(listOfNotNull(
+                "사진 ${photos}건".takeIf { photos > 0 },
+                "기타 변경 ${other}건".takeIf { other > 0 },
+            ).joinToString(" · ") + "  |  같은 쪽의 이전 버전도 따로 세요.")
         }
-        if (signed && state.queue.isNotEmpty()) Caption("전송을 기다리는 변경 ${state.queue.size}건")
+        if (signed && state.queue.isNotEmpty()) {
+            val songs = state.queue.count { it.song != 0L }
+            Caption("전송 대기 · " + listOfNotNull(
+                "${songs}곡".takeIf { songs > 0 },
+                "보관함".takeIf { songs < state.queue.size },
+            ).joinToString(" 및 "))
+        }
         TextButton({
             advanced = !advanced
             if (!advanced && section != "연결 기기" && section != "변경 확인") section = ""
@@ -88,7 +99,7 @@ internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Compos
             Icon(if (advanced) Icons.Default.ExpandLess else Icons.Default.ExpandMore, null)
         }
         if (advanced) {
-            Caption("전송 대기 ${state.queue.size}건  ·  이전 악보 ${state.versions.size}개")
+            Caption("이전 악보 ${state.versions.size}개")
             advancedActions()
             OutlinedButton(vm::inspect, enabled = !busy) { Text("악보·기록 무결성 검사") }
             if (inspection.isNotEmpty()) Caption(inspection)
@@ -128,6 +139,7 @@ internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Compos
         }
         "변경 확인" -> {
             if (state.conflicts.isEmpty()) Caption("선택이 필요한 변경이 없어요.")
+            KeepPhotosButton(state.photoConflicts, busy, vm::keepPhotos)
             state.changes.forEach { row ->
                 val data = row.json()
                 val key = data.optString("field")
@@ -148,7 +160,7 @@ internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Compos
                     }
                 }
             }
-            VersionList(state.versions.filter { it.json().optBoolean("conflict") }, vm, busy)
+            VersionList(state.pageConflicts, vm, busy)
         }
         "악보 이력" -> {
             if (state.versions.isEmpty()) Caption("악보를 교체하면 이전 사진과 필기가 여기에 보관돼요.")
@@ -215,6 +227,45 @@ internal fun CloudPanel(signed: Boolean, data: Boolean, advancedActions: @Compos
         Confirm("보관 파일 ${selected.size}개 삭제",
             "선택한 이전 악보 또는 백업을 클라우드에서 영구 삭제해요. 다른 기기에서도 해당 이력이 사라져요. 현재 악보는 유지돼요.",
             "삭제", { remove = emptyList() }) { vm.remove(selected) }
+    }
+}
+
+@Composable
+private fun KeepPhotosButton(rows: List<CloudRow>, busy: Boolean, keep: (List<CloudRow>) -> Unit) {
+    // 더 보기에 숨겨진 사진을 포함하되, 창을 연 이후 새로 도착한 사진은 선택하지 않는다.
+    var selection by remember { mutableStateOf<List<CloudRow>?>(null) }
+    if (rows.size > 1) {
+        Button({ selection = rows }, Modifier.fillMaxWidth(), enabled = !busy) {
+            Text("사진 ${rows.size}건 현재 유지")
+        }
+    }
+    selection?.let { selected ->
+        val groups = remember(selected) { selected.groupBy { it.song } }
+        val pageCount = remember(selected) { selected.distinctBy { it.song to it.json().optInt("order") }.size }
+        val inkCount = remember(selected) { selected.count { it.json().optBoolean("ink") } }
+        var expanded by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { selection = null },
+            title = { Text("현재 악보를 유지할까요?") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("${groups.size}곡 · ${pageCount}쪽 · 사진 ${selected.size}건\n이전 사진 중 필기 포함 ${inkCount}건")
+                    Text("현재 악보와 필기는 그대로 두고 이전 사진은 ‘악보 이력’에 보관해요.")
+                    Text("필기 충돌, 삭제, 진도, 숙제는 제외해요. 서로 다른 사진도 포함될 수 있어요.")
+                    TextButton({ expanded = !expanded }) { Text(if (expanded) "대상 접기" else "대상 곡과 쪽 보기") }
+                    if (expanded) groups.values.forEach { group ->
+                        val orders = group.map { it.json().optInt("order") }.distinct().sorted()
+                        Text("${group.first().json().optString("title", "악보")} · ${orders.joinToString(", ")}쪽")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton({ selection = null; keep(selected) }, enabled = !busy) {
+                    Text("${selected.size}건 유지")
+                }
+            },
+            dismissButton = { TextButton({ selection = null }) { Text("취소") } },
+        )
     }
 }
 

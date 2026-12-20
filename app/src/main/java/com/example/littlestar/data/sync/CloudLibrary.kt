@@ -84,7 +84,10 @@ class CloudLibrary internal constructor(
                 val old = dao.row(kind, id)
                 if (record.deletedAt != null) {
                     if (kind == "exercises" && old?.dirty == true && !old.json().optBoolean("removed")) continue
-                    if (kind == "pageVersions") history.archive(id).delete()
+                    if (kind == "pageVersions") {
+                        history.archive(id).delete()
+                        dao.drop("base", "ack.$id")
+                    }
                     dao.drop(kind, id)
                     continue
                 }
@@ -136,7 +139,8 @@ class CloudLibrary internal constructor(
                 if (remove && path != null) store.removeFile(path)
                 if (!remove && kind == "pageVersions") {
                     val file = history.archive(id)
-                    if (file.exists()) {
+                    val acknowledged = dao.row("base", "ack.$id")?.payload == info.getString("sha256")
+                    if (!acknowledged && file.exists()) {
                         check(file.sha() == info.getString("sha256"))
                         store.sendFile(requireNotNull(path), file)
                     }
@@ -153,6 +157,7 @@ class CloudLibrary internal constructor(
                     if (kind == "pageVersions") history.archive(id).delete()
                     dao.drop(kind, id)
                 } else dao.sent(kind, row.id, row.at, row.payload)
+                if (kind == "pageVersions") dao.drop("base", "ack.$id")
                 count++
             }
         }
@@ -172,9 +177,32 @@ class CloudLibrary internal constructor(
 
     suspend fun choose(row: CloudRow, other: Boolean) = exclusive { merge.choose(row, other) }
     suspend fun keep(row: CloudRow) = exclusive {
-        check(dao.row(row.kind, row.id) == row)
-        history.acknowledge(row)
+        db.withTransaction {
+            check(dao.row(row.kind, row.id) == row)
+            history.acknowledge(row)
+        }
     }
+
+    /** 대화상자를 연 뒤 달라진 이력과 현재 사진이 없는 쪽은 개별 확인 대상으로 남긴다. */
+    internal suspend fun keepPhotos(selected: List<CloudRow>): Int = exclusive {
+        db.withTransaction {
+            val pages = db.sheetPageDao().getAllOnce().associateBy { it.sheetMusicId to it.pageOrder }
+            var kept = 0
+            for (row in selected.distinctBy { it.id }) {
+                if (!row.isPhotoConflict()) continue
+                val current = dao.row(row.kind, row.id) ?: continue
+                // 전송만 완료된 경우에는 같은 버전이다.
+                if (current != row.copy(dirty = current.dirty)) continue
+                val page = pages[row.song to row.json().getInt("order")] ?: continue
+                val file = files.toFile(page.filePath)
+                if (!file.isFile || file.length() == 0L) continue
+                history.acknowledge(current)
+                kept++
+            }
+            kept
+        }
+    }
+
     private suspend fun historyOwner(row: CloudRow): String? {
         require(row.kind == "pageVersions" && !row.json().optBoolean("removed"))
         return if (history.archive(row.id).isFile) null else owner()

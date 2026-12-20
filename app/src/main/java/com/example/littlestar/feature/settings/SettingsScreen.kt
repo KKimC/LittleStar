@@ -89,6 +89,7 @@ fun SettingsScreen(onBack: () -> Unit, openSync: Boolean = false) {
                             PianoCard {
                                 SectionTitle("LittleStar")
                                 Text("버전 ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                UpdateNotice(settings = true)
                             }
                             DiagnosticsCard()
                         }

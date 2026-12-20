@@ -604,7 +604,13 @@ class SyncEngine(
         if (remoteDigest != null && link?.lastHash == hashOf("page", order, remoteDigest) &&
             link.fileSynced && old != null && old.length() > 0 && old.digest() != remoteDigest
         ) return@pullPaged 0
-        val file = fetchFile(rec, link, old) ?: return@pullPaged 0
+        val incoming = fetchFile(rec, link, old) ?: return@pullPaged 0
+        // 해시가 없는 구버전 문서는 내려받은 실제 파일로 동일본과 직전 업로드를 구분한다.
+        val file = if (remoteDigest == null && incoming.bytes != null && link != null &&
+            old != null && old.length() > 0) {
+            if (link.fileSynced && link.lastHash == hashOf("page", order, incoming.digest)) return@pullPaged 0
+            if (old.digest() == incoming.digest) incoming.copy(bytes = null) else incoming
+        } else incoming
         val collision = link == null && current != null && dao.linkForLocal(table, current.id) == null &&
             old != null && old.length() > 0 && old.digest() != file.digest
         val existing = if (collision) null else current
@@ -612,7 +618,7 @@ class SyncEngine(
         if (file.bytes == null && link?.lastHash == hash && link.fileSynced) return@pullPaged 0
         if (file.bytes != null && existing != null && old != null && old.exists() && link != null &&
             old.digest() != link.lastHash?.substringAfterLast('|')) {
-            cloud.history.capture(sheet, order, existing.filePath, "사진 충돌 · 이 기기", true)
+            cloud.history.capture(sheet, order, existing.filePath, PHOTO_CONFLICT, true)
         }
         val path = if (file.bytes == null) requireNotNull(existing).filePath
             else sheetFileStorage.savePages(sheet, listOf(file.bytes), order - 1).single()

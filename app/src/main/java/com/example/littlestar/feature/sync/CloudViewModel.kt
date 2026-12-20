@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.littlestar.core.util.AppDiagnostics.Operation
 import com.example.littlestar.data.local.entity.CloudRow
+import com.example.littlestar.data.sync.isPhotoConflict
 import com.example.littlestar.data.sync.json
 import com.example.littlestar.di.AppContainer
 import kotlinx.coroutines.*
@@ -16,7 +17,9 @@ internal data class CloudState(
     val queue = rows.filter { it.kind == "pending" || it.kind == "error" || it.dirty }.distinctBy { it.song }
     val versions = rows.filter { it.kind == "pageVersions" && !it.json().optBoolean("removed") }
     val changes = rows.filter { it.kind == "conflicts" && !it.json().optBoolean("removed") }
-    val conflicts = changes + versions.filter { it.json().optBoolean("conflict") }
+    val pageConflicts = versions.filter { it.json().optBoolean("conflict") }
+    val photoConflicts = pageConflicts.filter { it.isPhotoConflict() }
+    val conflicts = changes + pageConflicts
     val backups = rows.filter { it.kind == "backups" && !it.json().optBoolean("removed") }
     val devices = rows.filter { it.kind == "devices" }
     val notices = rows.filter { it.kind == "notice" }
@@ -85,7 +88,7 @@ internal class CloudViewModel(private val app: AppContainer) : ViewModel() {
         viewModelScope.launch {
             try {
                 work()
-                resultMessage.value = success
+                if (success.isNotEmpty()) resultMessage.value = success
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -106,6 +109,13 @@ internal class CloudViewModel(private val app: AppContainer) : ViewModel() {
     fun keep(row: CloudRow) = task("현재 쪽을 유지했어요. 수정본은 이력에 남아 있어요.") {
         library.keep(row)
         app.syncSoonIfEnabled()
+    }
+    fun keepPhotos(selected: List<CloudRow>) = task("") {
+        val kept = library.keepPhotos(selected)
+        val skipped = selected.size - kept
+        message.value = "사진 ${kept}건의 현재 악보와 필기를 유지했어요." +
+            if (skipped > 0) " 변경되었거나 사진이 없는 ${skipped}건은 건너뛰었어요." else ""
+        if (kept > 0) app.syncSoonIfEnabled()
     }
     fun preview(row: CloudRow) = task("") {
         previews.value = null
